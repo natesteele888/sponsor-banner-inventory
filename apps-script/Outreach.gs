@@ -210,7 +210,7 @@ function outreachRows_() {
 
 // Only rows nobody has signed up, paid or said no on.
 function outreachCandidate_(r) {
-  if (/^(paid|signed up|not sponsoring)/i.test(r.status)) return false;
+  if (/^(paid|signed up|not sponsoring|hit.?a.?thon prize)/i.test(r.status)) return false;
   if (isYes_(r.paid)) return false;
   if (r.tier && !/^none/i.test(r.tier)) return false;
   return true;
