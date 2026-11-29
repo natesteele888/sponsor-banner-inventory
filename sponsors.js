@@ -108,6 +108,7 @@
       contacted: colOf(t, /^contacted/),
       prevContact: colOf(t, new RegExp('^' + (season - 1) + ' contact')),
       company: colOf(t, /^(company|business)/),
+      status: colOf(t, /^status$/),
       contact: colOf(t, /^contact$/),
       phone: colOf(t, /^phone/),
       email: colOf(t, /^email/),
@@ -136,7 +137,7 @@
       var pick = picks[nameKey(company)] || null;
       return {
         row: r.row, cells: r.cells, key: nameKey(company), company: company,
-        owner: person(get('owner')), contacted: get('contacted'), prevContact: get('prevContact'),
+        status: get('status'), owner: person(get('owner')), contacted: get('contacted'), prevContact: get('prevContact'),
         contact: get('contact'), phone: get('phone'), email: get('email'),
         past: yes(get('past')), tierPrev: get('tierPrev'), tier: get('tier'),
         amount: amount, amountText: get('amount'), paid: yes(get('paid')), paidText: get('paid'),
@@ -150,7 +151,13 @@
   }
 
   // Signed up for this season: an amount on the sheet ("NONE"/$0 doesn't count).
-  function isIn(s) { return s.amount > 0; }
+  // A Hit-a-thon prize donor is never cash, even with a value typed in.
+  function isIn(s) { return s.amount > 0 && !isPrize(s); }
+  // Giving a prize or gift certificate for the Hit-a-thon instead of a
+  // sponsorship (Nate, Nov 29: "that has to be something that can be
+  // assigned"). Kept on the list in its own section, out of the money.
+  var PRIZE_STATUS = 'Hit-a-thon prize';
+  function isPrize(s) { return !!s && /hit.?a.?thon prize/i.test(String(s.status || '')); }
   // A day as the sheet shows it ("2026-11-23", "11/23/2026", or "2026-11-23
   // Payment reminder") as yyyy-mm-dd, or ''.
   function sheetDay(v) {
@@ -255,6 +262,7 @@
     { k: 'paid', t: 'Paid, needs packet', s: 'Paid', h: 'Send the receipt, which carries their packet link.' },
     { k: 'nudge', t: 'Needs a payment nudge', s: 'Nudge', h: 'Signed up 2 or more weeks ago and not paid. Preview the reminder, then tap Send.' },
     { k: 'yes', t: 'Said yes, not paid', s: 'Said yes', h: 'Signed up at a level. Mark paid when the money comes in.' },
+    { k: 'prize', t: 'Hit-a-thon prize', s: 'Prize', h: 'Giving a prize or gift certificate for the Hit-a-thon instead of money. Not counted in the money.', noTile: true },
     { k: 'contacted', t: 'Contacted, waiting on reply', s: 'Contacted', h: 'Reached out to, no answer yet.' }
   ];
   var SEC_SHUT_DEFAULT = { contacted: true };
@@ -286,6 +294,7 @@
       if (packetFor(s)) return 'received';
       return st.packet.done ? 'sent' : 'paid';
     }
+    if (isPrize(s)) return 'prize';
     return contactState(s) === 'yes' ? 'contacted' : '';
   }
 
@@ -1470,6 +1479,8 @@
     var st = contactState(s);
     $('#spContactBtn').classList.toggle('hidden', !can || st !== 'none');
     $('#spNoBtn').classList.toggle('hidden', !can || s.paid || st === 'not');
+    $('#spPrizeBtn').classList.toggle('hidden', !can || isIn(s) || !colOfStatus());
+    $('#spPrizeBtn').textContent = isPrize(s) ? 'Not a Hit-a-thon prize' : 'Hit-a-thon prize';
     $('#spWalkBtn').classList.toggle('hidden', !can);
     $('#spWalkBtn').textContent = s.walkIn ? 'Not walk-in only' : 'Walk-in only';
     $('#spAssign').classList.toggle('hidden', !can);
@@ -1574,6 +1585,13 @@
 
   function markContacted() { setColumn(/^contacted/, 'The sheet has no Contacted? column.', 'Yes', 'Contacted. Saved to the sheet.'); }
   function markNotSponsoring() { setColumn(/^contacted/, 'The sheet has no Contacted? column.', 'Not sponsoring', 'Not sponsoring. No follow-up emails go to them.'); }
+  function colOfStatus() { return colOf(mainTab(), /^status$/) >= 0; }
+  // Hit-a-thon prize donor, or back to Contacted.
+  function markPrize() {
+    var s = S.current, on = !isPrize(s);
+    setColumn(/^status$/, 'The sheet has no Status column.', on ? PRIZE_STATUS : 'Contacted',
+      on ? 'Hit-a-thon prize. Kept on the list, out of the money, and off the sponsor emails.' : 'Back to Contacted.');
+  }
   function markPaid() { setColumn(/^paid/, 'The sheet has no Paid? column.', 'Yes', 'Paid.', receiptAfterPaid); }
   // Paid with goods or services: Paid? Yes and Paid how "In kind".
   function markInKind() {
@@ -1964,6 +1982,7 @@
         : badge('Paid', 'ok');
     }
     if (isIn(s)) return s.inKind ? badge('In kind', 'ok') : badge('Not paid yet', 'warn');
+    if (isPrize(s)) return badge('Hit-a-thon prize', 'ok');
     if (FILTERS.lapsed(s)) return badge('Past sponsor', 'muted');
     if (!String(s.contacted).trim()) return badge('Not contacted', 'muted');
     return badge('Contacted', 'muted');
@@ -2020,7 +2039,7 @@
       stat(fmtMoney(committed), 'committed', 'money', 'committed') +
       stat(fmtMoney(paidAmt), 'paid (' + paid.length + ')', 'money', 'paidCash') +
       (kind.length ? stat(fmtMoney(kindAmt), 'in kind (' + kind.length + ')', 'money', 'inKind') : '') +
-      STAGES.map(function (g) {
+      STAGES.filter(function (g) { return !g.noTile; }).map(function (g) {
         return stat(all.filter(function (s) { return stageOf(s) === g.k; }).length, g.t.toLowerCase(), '', 'stage:' + g.k);
       }).join('');
     $$('#spSummary [data-show]').forEach(function (b) { b.addEventListener('click', function () { showCount(b.dataset.show); }); });
@@ -2464,6 +2483,7 @@
     holdable($('#spPaidBtn'), function () { return 'mark ' + S.current.company + ' paid'; }, markPaid);
     holdable($('#spContactBtn'), function () { return 'mark ' + S.current.company + ' contacted'; }, markContacted);
     holdable($('#spNoBtn'), function () { return S.current.company + ' is not sponsoring'; }, markNotSponsoring);
+    holdable($('#spPrizeBtn'), function () { return isPrize(S.current) ? S.current.company + ' is not a Hit-a-thon prize' : S.current.company + ' gives a Hit-a-thon prize'; }, markPrize);
     holdable($('#spAssignBtn'), askAssign, assignTo);
     $('#spWalkBtn').addEventListener('click', toggleWalkIn);
     $('#spFormBtn').addEventListener('click', printForm);

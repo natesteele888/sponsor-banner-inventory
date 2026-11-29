@@ -47,7 +47,7 @@ function writableSponsorSheet_() {
 // at a level, contacted, walk-in), Status moves with it. Never when the same
 // change sets Status itself, and never on a sheet whose Status is a formula.
 
-var STATUS_WORDS = ['Paid', 'Signed up, not paid', 'Contacted', 'Walk-in, not visited', 'Not contacted', 'Not sponsoring'];
+var STATUS_WORDS = ['Paid', 'Signed up, not paid', 'Contacted', 'Walk-in, not visited', 'Not contacted', 'Not sponsoring', 'Hit-a-thon prize'];
 
 function stYes_(v) { return /^\s*(y|yes|true|x|paid|✓)/i.test(String(v == null ? '' : v)); }
 function stSaidNo_(v) { return /not spons|declin|^\s*pass/i.test(String(v == null ? '' : v)); }
