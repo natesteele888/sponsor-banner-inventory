@@ -397,7 +397,7 @@
     loadHistory();
     loadReceipts();
     loadNudges();
-    loadOutreach();
+    loadOutreach(); loadFollowups();
     loadWelcome();
     loadPackets();
     loadUpgrades();
@@ -2502,6 +2502,8 @@
     $('#spNudges').addEventListener('click', function (e) { var b = e.target.closest('button[data-nd]'); if (b) nudgeAct(b); });
     $('#spOutreach').addEventListener('click', function (e) { var b = e.target.closest('button[data-or]'); if (b) outreachAct(b); });
     $('#spOutreach').addEventListener('change', outreachChange);
+    $('#spFollowups').addEventListener('click', function (e) { var b = e.target.closest('button[data-fu]'); if (b) fuAct(b); });
+    $('#spFollowups').addEventListener('change', fuChange);
     $('#spWelcome').addEventListener('click', function (e) { var b = e.target.closest('button[data-wl]'); if (b) welcomeAct(b); });
     $('#spWelcome').addEventListener('change', function (e) {
       var t = e.target; if (!t.matches('select[data-wl]')) return;
@@ -2820,6 +2822,142 @@
     }
   }
 
+  // ---------- follow-ups ----------
+  // A second note to businesses that got the first outreach email and never
+  // answered: a week after it, once more two weeks later, then stop (Nate,
+  // Nov 30). Only the script owner sees it, since it reads their Gmail and
+  // sends from it as a reply in the same conversation. Shows the signed-in
+  // person's own rows first. Tick up to a batch, preview, Send twice.
+
+  function loadFollowups() {
+    if (S.book && !canEdit()) { var b = $('#spFollowups'); if (b) b.classList.add('hidden'); return; }
+    var f = S.fuFilter;
+    // The first read is the signed-in person's own rows ('@me'), since each
+    // row checks Gmail and everyone's rows take longer.
+    side({ action: 'followupList', owner: f ? f.owner : '@me' }, function (res) {
+      if (!res || !res.ok || !canEdit()) { renderFollowups(); return; }
+      var keep = S.fu ? S.fu.picked : {};
+      S.fu = res; S.fu.picked = keep || {};
+      if (!S.fuFilter) S.fuFilter = { owner: res.owner || '' };
+      renderFollowups();
+    }).catch(function () { /* the box stays hidden */ });
+  }
+  function fuKey(i) { return i.row + '|' + i.company; }
+  function fuReady(i) { return i.due && !i.hold.length && !!i.email; }
+  function fuPicked() { var F = S.fu; return F.items.filter(function (i) { return F.picked[fuKey(i)] && fuReady(i); }); }
+  function fuRow(i) {
+    var F = S.fu, esc = A().esc, ready = fuReady(i), on = ready && !!F.picked[fuKey(i)];
+    var which = i.n === 0 ? 'First follow-up' : 'Last follow-up';
+    return '<li class="or-item" data-k="' + esc(fuKey(i)) + '"><div class="or-row">' +
+      (ready ? '<input type="checkbox" aria-label="Follow up with ' + esc(i.company) + '"' + (on ? ' checked' : '') + '>' : '') +
+      '<div class="or-main"><b>' + esc(i.company) + '</b>' +
+      '<div class="or-to">To ' + esc(i.email) + ' · Hi ' + esc(i.greet) + ',' + (i.owner ? ' · ' + esc(i.owner) : '') + '</div>' +
+      '<p class="hint">' + (i.first ? 'First email ' + esc(fmtDay(i.first)) : 'No first email found') +
+        (i.last ? ' · follow-up ' + i.n + ' on ' + esc(fmtDay(i.last)) : '') +
+        (i.hold.length ? '' : ' · ' + which + (i.due ? ' due now' : ' due ' + esc(fmtDay(i.next)))) + '</p>' +
+      i.hold.map(function (t) { return '<p class="or-flag hold">' + esc(t) + '</p>'; }).join('') +
+      '</div>' + (i.hold.length ? '' : '<button class="btn small" type="button" data-fu="preview">Preview</button>') +
+      '</div><div class="rc-preview hidden"></div></li>';
+  }
+  function renderFollowups() {
+    var box = $('#spFollowups'), esc = A().esc, F = S.fu;
+    if (!box) return;
+    if (!F || !canEdit()) { box.classList.add('hidden'); syncSpTabs(); return; }
+    box.classList.remove('hidden');
+    var f = S.fuFilter || { owner: '' };
+    var by = { ready: [], later: [], held: [] };
+    F.items.forEach(function (i) { by[fuReady(i) ? 'ready' : i.hold.length ? 'held' : 'later'].push(i); });
+    by.later.sort(function (a, b) { return a.next < b.next ? -1 : a.next > b.next ? 1 : 0; });
+    var lim = Math.min(F.batchMax, F.dayLeft);
+    if (!S.fuUnpicked && !fuPicked().length) by.ready.slice(0, lim).forEach(function (i) { F.picked[fuKey(i)] = 1; });
+    var opt = function (v, label) { return '<option value="' + esc(v) + '"' + (v === f.owner ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+    var list = function (rows) { return '<ul class="or-list">' + rows.map(fuRow).join('') + '</ul>'; };
+    var grp = function (title, hint, rows) {
+      return rows.length ? '<details class="rc-box or-grp"><summary><b>' + title + ' (' + rows.length + ')</b></summary>' +
+        (hint ? '<p class="hint">' + hint + '</p>' : '') + list(rows) + '</details>' : '';
+    };
+    var n = fuPicked().length;
+    box.innerHTML = '<h3>Follow-ups · ' + by.ready.length + ' due</h3>' +
+      '<p class="hint">A short second note to businesses that got your first email and haven’t answered: a week after it, once more two weeks later, then it stops. ' +
+        'Each goes from your Gmail as a reply in the same conversation, signed ' + esc(F.sign || 'by you') + '. Anyone who wrote back is held so you can answer them yourself. ' +
+        'Nothing goes out until you tap Send twice. Sent ones get Last follow-up on the sheet.</p>' +
+      (F.linksOk ? '' : '<p class="or-flag hold">The sponsor page and sign-up links aren’t set, so nothing can go out.</p>') +
+      '<div class="or-top"><label>Owner <select data-fu="owner">' + opt('', 'Anyone') + F.owners.map(function (o) { return opt(o, o); }).join('') + '</select></label></div>' +
+      '<section class="or-grp or-ready"><h4>Due now (' + by.ready.length + ')</h4>' +
+        (by.ready.length
+          ? '<p class="hint">The next batch of ' + lim + ' is ticked. Send it, and the next batch comes up ticked.</p>' +
+            '<div class="or-foot"><button class="btn primary" type="button" data-fu="send"></button><span class="hint fu-count"></span>' +
+            (n ? '<button class="linkish" type="button" data-fu="clear">Untick all</button>' : '<button class="linkish" type="button" data-fu="pick">Tick the next ' + lim + '</button>') + '</div>' +
+            list(by.ready)
+          : '<p class="hint">No follow-ups are due right now.</p>') + '</section>' +
+      grp('Coming up', 'Not due yet. They move up on their day.', by.later) +
+      grp('Held', 'These won’t get a follow-up from here.', by.held) +
+      '<div class="rc-msg fu-msg" role="status">' + (S.fuLast || '') + '</div>';
+    fuFoot();
+    syncSpTabs();
+  }
+  function fuFoot() {
+    var F = S.fu, n = fuPicked().length, btn = $('#spFollowups [data-fu="send"]');
+    if (!btn) return;
+    delete btn.dataset.armed;
+    btn.disabled = !(n && F.linksOk);
+    btn.textContent = 'Send ' + n + ' separate follow-up' + (n === 1 ? '' : 's');
+    $('#spFollowups .fu-count').textContent = n + ' ticked · up to ' + F.batchMax + ' at a time · ' + F.dayLeft + ' left today';
+  }
+  function fuChange(e) {
+    var t = e.target, F = S.fu;
+    if (t.matches('select[data-fu="owner"]')) { S.fuFilter = { owner: t.value }; S.fuLast = ''; F.picked = {}; S.fuUnpicked = false; loadFollowups(); return; }
+    if (t.matches('.or-item input[type=checkbox]')) {
+      var key = t.closest('.or-item').dataset.k;
+      if (t.checked && fuPicked().length >= Math.min(F.batchMax, F.dayLeft)) {
+        t.checked = false; $('#spFollowups .fu-msg').textContent = 'That’s the most for one batch. Send these first.'; return;
+      }
+      if (t.checked) F.picked[key] = 1; else { delete F.picked[key]; if (!fuPicked().length) S.fuUnpicked = true; }
+      fuFoot();
+    }
+  }
+  function fuAct(btn) {
+    var F = S.fu, esc = A().esc, msg = $('#spFollowups .fu-msg'), k = btn.dataset.fu;
+    if (k === 'clear') { F.picked = {}; S.fuUnpicked = true; renderFollowups(); return; }
+    if (k === 'pick') { F.picked = {}; S.fuUnpicked = false; renderFollowups(); return; }
+    if (k === 'preview') {
+      var li = btn.closest('.or-item'), it = F.items.filter(function (i) { return fuKey(i) === li.dataset.k; })[0];
+      if (!it) return;
+      msg.textContent = 'Building the preview…';
+      A().apiPost({ action: 'followupPreview', row: it.row, company: it.company }).then(function (res) {
+        msg.textContent = res.ok ? '' : (res.error || 'Could not build the preview.');
+        if (!res.ok) return;
+        framePane(rowPreview(li), res.subject, res.html, '',
+          '<dl class="or-side"><dt>To</dt><dd>' + esc(res.to) + '</dd><dt>Greeting</dt><dd>Hi ' + esc(res.greet) + ',</dd>' +
+          '<dt>Which</dt><dd>' + (res.which === 1 ? 'First follow-up' : 'Last follow-up') + '</dd>' +
+          '<dt>First email</dt><dd>' + esc(res.first ? fmtDay(res.first) : 'not found') + '</dd></dl>' +
+          res.hold.map(function (t) { return '<p class="or-flag look">' + esc(t) + '</p>'; }).join(''));
+      }).catch(function () { msg.textContent = 'Could not reach the backend. Try again.'; });
+      return;
+    }
+    if (k === 'send') {
+      var list = fuPicked();
+      if (!list.length) return;
+      if (!btn.dataset.armed) {
+        btn.dataset.armed = '1';
+        btn.textContent = 'Tap again to send ' + list.length + ' follow-up' + (list.length === 1 ? '' : 's') + ', one per business';
+        msg.textContent = 'To: ' + list.map(function (i) { return i.company; }).join(', ') + '.';
+        setTimeout(function () { if (btn.isConnected && !btn.disabled && btn.dataset.armed) { fuFoot(); msg.textContent = ''; } }, 8000);
+        return;
+      }
+      btn.disabled = true; msg.textContent = 'Sending, one at a time…';
+      A().apiPost({ action: 'followupSend', items: list.map(function (i) { return { row: i.row, company: i.company, email: i.email }; }) }).then(function (r) {
+        if (!r.ok) { btn.disabled = false; delete btn.dataset.armed; msg.textContent = r.error || 'That did not go through. Nothing was sent.'; return; }
+        F.picked = {};
+        var bad = (r.results || []).filter(function (x) { return !x.sent; });
+        S.fuLast = '<span class="sp-done">✓ ' + esc(r.message) + '</span>' +
+          (bad.length ? '<ul class="or-res">' + bad.map(function (x) { return '<li>' + esc(x.company) + ': ' + esc(x.error) + '</li>'; }).join('') + '</ul>' : '');
+        msg.innerHTML = S.fuLast;
+        if (r.sent) load(true); else loadFollowups();
+      }).catch(function () { btn.disabled = false; delete btn.dataset.armed; msg.textContent = 'Could not reach the backend. Some may have gone. Refresh before sending again.'; });
+    }
+  }
+
   // ---------- welcome emails ----------
   // The website's thank-you and next steps, for sponsors who didn't sign up
   // on the website (checks, and anyone added by hand). Each one waits for
@@ -3132,10 +3270,10 @@
   // Receipts, Follow-ups, Add sponsor and Record payment sit in the top bar
   // next to Sponsors. Each shows only its own box, opened; Sponsors shows the
   // list without them. A tab shows only when its box can be used.
-  var SP_BOX = { receipts: '#spReceipts', followups: '#spNudges', outreach: '#spOutreach', welcome: '#spWelcome', add: '#spAddBox', pay: '#spPayBox' };
+  var SP_BOX = { receipts: '#spReceipts', followups: '#spNudges', fu: '#spFollowups', outreach: '#spOutreach', welcome: '#spWelcome', add: '#spAddBox', pay: '#spPayBox' };
   // The tabs and the jobs on each (Nate, Nov 22: far fewer tabs). Teams is
   // the sponsor list again, opening each one on where it goes.
-  var SP_TAB = { receipts: ['receipts'], outreach: ['outreach'], more: ['followups', 'welcome', 'add', 'pay'], teams: [] };
+  var SP_TAB = { receipts: ['receipts'], outreach: ['fu', 'outreach'], more: ['followups', 'welcome', 'add', 'pay'], teams: [] };
   var TAB_OF = { followups: 'more', welcome: 'more', add: 'more', pay: 'more' };
   function applyMode() {
     var view = $('#view-sponsors'), tab = SP_TAB[S.mode] ? S.mode : '', jobs = SP_TAB[tab] || [];
@@ -3162,7 +3300,7 @@
     c.receipts = S.receipts && S.receipts.items ? S.receipts.items.filter(function (i) {
       var st = stepsOf(sponsorAt(i.row), i); return !st.receipt.done || !st.packet.done;
     }).length : 0;
-    c.outreach = S.outreach ? S.outreach.items.filter(orReady).length : 0;
+    c.outreach = (S.outreach ? S.outreach.items.filter(orReady).length : 0) + (S.fu ? S.fu.items.filter(fuReady).length : 0);
     var nd = S.nudges && S.nudges.current && S.nudges.started ? S.nudges.items.filter(function (i) { return i.status === 'ready'; }).length : 0;
     c.more = nd + (S.welcome ? S.welcome.items.filter(function (i) { return !i.had; }).length : 0);
     c.banners = S.toOrder || 0;
@@ -3205,7 +3343,7 @@
       if (!S.book) load(); else render();
     },
     reset: function () {
-      S.book = null; S.outreach = null; S.welcome = null; S.orOpen = null; S.wlOpen = null; S.teams = null; S.current = null; S.history = null; S.committed = null; S.early = false;
+      S.book = null; S.outreach = null; S.fu = null; S.welcome = null; S.orOpen = null; S.wlOpen = null; S.teams = null; S.current = null; S.history = null; S.committed = null; S.early = false;
       $('#spYoY').classList.add('hidden'); $('#spYoY').innerHTML = '';
       $('#spList').innerHTML = ''; $('#spSummary').innerHTML = ''; $('#spOther').innerHTML = ''; $('#spSource').innerHTML = ''; $('#spWeb').classList.add('hidden'); S.web = null;
     }
