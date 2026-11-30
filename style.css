@@ -282,6 +282,7 @@ select, input[type=url] {
 .sp-bn-ph { display: block; width: 100%; height: 100%; }
 .sp-bn-info { min-width: 0; font-size: 14px; }
 .sp-bn-info .facts { font-size: 12.5px; color: var(--ink2); }
+.sp-ask { margin: 0 0 8px; font-size: 14px; padding: 8px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .sp-bn-big { grid-column: 1 / -1; width: 100%; max-height: 50vh; object-fit: contain; border-radius: 10px; background: var(--panel); }
 .sp-bn-big.hidden { display: none; }
 @media (min-width: 560px) {
