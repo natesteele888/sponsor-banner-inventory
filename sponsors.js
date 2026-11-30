@@ -2829,18 +2829,36 @@
   // sends from it as a reply in the same conversation. Shows the signed-in
   // person's own rows first. Tick up to a batch, preview, Send twice.
 
-  function loadFollowups() {
+  // A busy moment (the app opens a lot of reads at once) can drop this one, and
+  // a phone has no earlier copy to fall back on. So it tries again by itself,
+  // and if it still can't, the box says so with a Try again button instead of
+  // quietly staying hidden.
+  var FU_REFUSED = /Only the sponsorship editors/i, FU_NOT_OWNER = /script owner/i, FU_RETRY = [4000, 10000];
+  function loadFollowups(tries) {
     if (S.book && !canEdit()) { var b = $('#spFollowups'); if (b) b.classList.add('hidden'); return; }
-    var f = S.fuFilter;
+    tries = tries || 0;
+    var f = S.fuFilter, seq = S.fuSeq = (S.fuSeq || 0) + 1;
+    if (!S.fu) { S.fuState = 'loading'; renderFollowups(); }
+    var failed = function (why) {
+      if (seq !== S.fuSeq) return;
+      if (tries < FU_RETRY.length) { setTimeout(function () { if (seq === S.fuSeq) loadFollowups(tries + 1); }, FU_RETRY[tries]); return; }
+      S.fuState = 'error'; S.fuErr = why || ''; renderFollowups();
+    };
     // The first read is the signed-in person's own rows ('@me'), since each
     // row checks Gmail and everyone's rows take longer.
     side({ action: 'followupList', owner: f ? f.owner : '@me' }, function (res) {
-      if (!res || !res.ok || !canEdit()) { renderFollowups(); return; }
+      if (seq !== S.fuSeq && !(res && res.ok)) return;
+      if (res && res.ok === false && FU_REFUSED.test(String(res.error || ''))) { S.fuState = 'refused'; renderFollowups(); return; }
+      // Signed in here as someone other than the Gmail they go from: say so, so
+      // an empty spot never looks like there's nothing due.
+      if (res && res.ok === false && FU_NOT_OWNER.test(String(res.error || ''))) { S.fuState = 'owner'; renderFollowups(); return; }
+      if (!res || !res.ok) { if (!S.fu) failed(res && res.error); else renderFollowups(); return; }
+      if (!canEdit()) { renderFollowups(); return; }
       var keep = S.fu ? S.fu.picked : {};
-      S.fu = res; S.fu.picked = keep || {};
+      S.fu = res; S.fu.picked = keep || {}; S.fuState = '';
       if (!S.fuFilter) S.fuFilter = { owner: res.owner || '' };
       renderFollowups();
-    }).catch(function () { /* the box stays hidden */ });
+    }).catch(function () { if (!S.fu) failed(''); });
   }
   function fuKey(i) { return i.row + '|' + i.company; }
   function fuReady(i) { return i.due && !i.hold.length && !!i.email; }
@@ -2862,6 +2880,18 @@
   function renderFollowups() {
     var box = $('#spFollowups'), esc = A().esc, F = S.fu;
     if (!box) return;
+    if (!F && canEdit() && (S.fuState === 'loading' || S.fuState === 'error' || S.fuState === 'owner')) {
+      var who = typeof firebase !== 'undefined' && firebase.apps.length && firebase.auth().currentUser;
+      box.classList.remove('hidden');
+      box.innerHTML = '<h3>Follow-ups</h3>' + (S.fuState === 'owner'
+        ? '<p class="or-flag hold">Follow-ups go from the Gmail that runs the sponsor app, so they only show when you’re signed in to this app with that account.' +
+          (who && who.email ? ' This app is signed in as ' + esc(who.email) + '.' : '') + '</p>'
+        : S.fuState === 'loading'
+        ? '<p class="hint">Loading follow-ups… This checks your Gmail for each business, so it can take a few seconds.</p>'
+        : '<p class="or-flag hold">Couldn’t load the follow-ups.' + (S.fuErr ? ' ' + esc(S.fuErr) : ' The connection dropped or the backend was busy.') + '</p>' +
+          '<div class="or-foot"><button class="btn primary" type="button" data-fu="retry">Try again</button></div>');
+      syncSpTabs(); return;
+    }
     if (!F || !canEdit()) { box.classList.add('hidden'); syncSpTabs(); return; }
     box.classList.remove('hidden');
     var f = S.fuFilter || { owner: '' };
@@ -2918,6 +2948,7 @@
   }
   function fuAct(btn) {
     var F = S.fu, esc = A().esc, msg = $('#spFollowups .fu-msg'), k = btn.dataset.fu;
+    if (k === 'retry') { btn.disabled = true; loadFollowups(); return; }
     if (k === 'clear') { F.picked = {}; S.fuUnpicked = true; renderFollowups(); return; }
     if (k === 'pick') { F.picked = {}; S.fuUnpicked = false; renderFollowups(); return; }
     if (k === 'preview') {
