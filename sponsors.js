@@ -169,15 +169,22 @@
     return m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + p2(m[1]) + '-' + p2(m[2]) : '';
   }
   function todayDay() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
-  // Signed up, not paid, and two weeks or more since they signed up (or since
-  // the last reminder): time for a payment nudge. Its own section, not Needs
-  // attention. (Nate, Nov 23)
-  var PAY_NUDGE_DAYS = 14;
+  // Said yes and not paid: the first reminder a few days after they signed
+  // up (right away with no day logged), then weekly from the last one. Its
+  // own section, not Needs attention. (Nate, Nov 23; cadence Nov 30)
+  var PAY_NUDGE_FIRST_DAYS = 6, PAY_NUDGE_DAYS = 7;
   function payNudgeFrom(s) { return s.lastFollow > s.signed ? s.lastFollow : s.signed; }
+  function saidYes(s) {
+    if (!s || isPrize(s)) return false;
+    if (/^signed up/i.test(String(s.status || ''))) return true;
+    return isIn(s) && !/not sponsoring|declin/i.test(String(s.status || ''));
+  }
+  function daysSince(day) { return Math.round((Date.parse(todayDay() + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) / 864e5); }
   function payNudgeDue(s) {
-    if (!s || !isIn(s) || s.paid || s.inKind || !/@/.test(String(s.email || ''))) return false;
-    var from = payNudgeFrom(s);
-    return !!from && Math.round((Date.parse(todayDay() + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 864e5) >= PAY_NUDGE_DAYS;
+    if (!saidYes(s) || s.paid || s.inKind || !/@/.test(String(s.email || ''))) return false;
+    if (s.lastFollow && s.lastFollow >= s.signed) return daysSince(s.lastFollow) >= PAY_NUDGE_DAYS;
+    if (!s.signed) return true;
+    return daysSince(s.signed) >= PAY_NUDGE_FIRST_DAYS;
   }
   // Paid in goods or services (Paid how says "In kind", or with no Paid how
   // column, the notes say "paid in kind"): counted on its own, never as cash.
@@ -260,7 +267,7 @@
     { k: 'received', t: 'Packet received', s: 'Received', h: 'All done.' },
     { k: 'sent', t: 'Packet sent', s: 'Sent', h: 'Waiting for them to fill in their packet.' },
     { k: 'paid', t: 'Paid, needs packet', s: 'Paid', h: 'Send the receipt, which carries their packet link.' },
-    { k: 'nudge', t: 'Needs a payment nudge', s: 'Nudge', h: 'Signed up 2 or more weeks ago and not paid. Preview the reminder, then tap Send.' },
+    { k: 'nudge', t: 'Needs a payment nudge', s: 'Nudge', h: 'Said yes about a week ago (or a week since the last reminder) and not paid. Preview the reminder, then tap Send.' },
     { k: 'yes', t: 'Said yes, not paid', s: 'Said yes', h: 'Signed up at a level. Mark paid when the money comes in.' },
     { k: 'prize', t: 'Hit-a-thon prize', s: 'Prize', h: 'Giving a prize or gift certificate for the Hit-a-thon instead of money. Not counted in the money.', noTile: true },
     { k: 'contacted', t: 'Contacted, waiting on reply', s: 'Contacted', h: 'Reached out to, no answer yet.' }
@@ -295,6 +302,7 @@
       return st.packet.done ? 'sent' : 'paid';
     }
     if (isPrize(s)) return 'prize';
+    if (payNudgeDue(s)) return 'nudge';
     return contactState(s) === 'yes' ? 'contacted' : '';
   }
 
@@ -964,7 +972,7 @@
     var esc = A().esc;
     return '<div class="sp-card-rc sp-card-nudge">' +
       '<button class="btn small" type="button" data-card-nudge="' + esc(String(s.row)) + '">Preview reminder</button>' +
-      '<span class="hint"> ' + esc((s.lastFollow > s.signed ? 'Last reminder ' : 'Signed up ') + fmtDay(payNudgeFrom(s))) + '</span>' +
+      '<span class="hint"> ' + esc(payNudgeFrom(s) ? (s.lastFollow > s.signed ? 'Last reminder ' : 'Signed up ') + fmtDay(payNudgeFrom(s)) : 'No sign-up day logged') + '</span>' +
       '<div class="rc-msg" role="status"></div></div>';
   }
   function showPayNudge(pv, row, msg) {

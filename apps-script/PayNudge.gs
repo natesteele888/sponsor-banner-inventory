@@ -1,18 +1,23 @@
 /**
- * Payment nudges: sponsors who signed up at a level and haven't paid two
- * weeks later. Lives next to Code.gs (Files → + → Script, "PayNudge").
+ * Payment nudges: sponsors who said yes at a level and haven't paid yet.
+ * Lives next to Code.gs (Files → + → Script, "PayNudge").
  *
  * They show in the Sponsors tab under "Needs a payment nudge", each with a
- * reminder ready: thanks for signing up, plus how to pay. Nothing is ever
- * sent on a schedule: a board member previews it and taps Send. (Nate, Nov 23)
+ * reminder ready: thanks again, the ways to pay, and what comes once the
+ * payment is in. Nothing is ever sent on a schedule: a board member previews
+ * it and taps Send. (Nate, Nov 23; cadence Nov 30)
  *
- * Who fits: Status is "Signed up, not paid", Paid? is not yes, the row has an
- * amount and an email, and the row's "Signed up" day (or its "Last follow-up"
- * day, whichever is later) is PAY_NUDGE_DAYS or more ago. So after a
- * reminder goes out the clock starts over.
+ * Who fits: Status is "Signed up…" (or the row has an amount, so a yes
+ * logged without the status change still counts), Paid? is not yes, not in
+ * kind, and the row has an email. The first reminder is due PAY_NUDGE_FIRST_DAYS
+ * after the "Signed up" day, or right away when no day is logged. After that
+ * one goes out, the next is due PAY_NUDGE_DAYS after "Last follow-up", so
+ * weekly until they pay. A row with no amount gets a reminder that asks which
+ * level they'd like instead of naming one.
  *
  * "Signed up" is filled in by the app the first time a row's Status becomes
- * "Signed up, not paid" (Edits.gs). A row with no day there never shows here.
+ * "Signed up, not paid" (Edits.gs). "Last follow-up" is written only after a
+ * reminder actually goes to the sponsor.
  *
  * Script Properties (nothing private is written in this public file):
  *   PAY_NUDGE_URL        the page where sponsors pay online (default: the
@@ -23,7 +28,8 @@
  *                        RECEIPTS_TEST_TO only (shared with follow-ups)
  */
 
-var PAY_NUDGE_DAYS = 14;
+var PAY_NUDGE_FIRST_DAYS = 6;
+var PAY_NUDGE_DAYS = 7;
 var PAY_NUDGE_URL_DEFAULT = 'https://www.lunenburgybs.com/donate';
 
 function payNudgeSettings_() {
@@ -59,22 +65,39 @@ function payNudgeRows_(today) {
   var c = { company: col(/^(company|business)/), contact: col(/^contact$/), email: col(/^email/), status: col(/^status$/),
             paid: col(/^paid\??$/), amount: col(/^amount/), tier: col(new RegExp('^tier selected ' + SEASON)),
             how: col(/^(paid how|payment method|paid by)/), signed: col(/^signed up/), last: col(/^last follow/) };
-  if (c.company < 0 || c.email < 0 || c.status < 0 || c.signed < 0) return [];
+  if (c.company < 0 || c.email < 0 || c.status < 0) return [];
   var get = function (r, k) { return c[k] < 0 ? '' : String(r.cells[c[k]] || '').trim(); };
   var out = [];
   tab.rows.forEach(function (r) {
     var row = { row: r.row, company: get(r, 'company'), contact: get(r, 'contact'), email: firstEmail_(get(r, 'email')),
                 tier: get(r, 'tier'), amountText: get(r, 'amount'), amount: stAmount_(get(r, 'amount')) };
-    if (!row.company || !row.email || !(row.amount > 0)) return;
-    if (!/^signed up/i.test(get(r, 'status')) || isYes_(get(r, 'paid')) || /\bin.?kind\b/i.test(get(r, 'how'))) return;
+    if (!row.company || !row.email) return;
+    var status = get(r, 'status');
+    if (!payNudgeCommitted_(status, row.amount) || isYes_(get(r, 'paid')) || /\bin.?kind\b/i.test(get(r, 'how'))) return;
     row.signed = sheetDay_(get(r, 'signed'));
     row.last = sheetDay_(get(r, 'last'));
-    var from = row.last > row.signed ? row.last : row.signed;
-    row.due = !!from && daysApart_(from, today) >= PAY_NUDGE_DAYS;
+    row.due = payNudgeDue_(row.signed, row.last, today);
     row.key = companyKey_(row.company) + '|' + row.email.toLowerCase();
     out.push(row);
   });
   return out;
+}
+
+// Said yes: the "Signed up…" status, or an amount on a row that isn't a no
+// or a Hit-a-thon prize.
+function payNudgeCommitted_(status, amount) {
+  status = String(status || '');
+  if (/^signed up/i.test(status)) return true;
+  if (/not sponsoring|declin|hit.?a.?thon prize/i.test(status)) return false;
+  return amount > 0;
+}
+
+// First reminder a few days after they signed up (right away with no day
+// logged), then weekly from the last one.
+function payNudgeDue_(signed, last, today) {
+  if (last && last >= signed) return daysApart_(last, today) >= PAY_NUDGE_DAYS;
+  if (!signed) return true;
+  return daysApart_(signed, today) >= PAY_NUDGE_FIRST_DAYS;
 }
 
 // The money as the email says it: "$500".
@@ -82,20 +105,29 @@ function payNudgeMoney_(n) {
   return '$' + (Math.round(n * 100) % 100 ? n.toFixed(2) : String(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-// One sponsor's reminder: thanks for signing up, then how to pay.
+// One sponsor's reminder: thanks again, the ways to pay, and what comes
+// once the payment is in. Signed by the board member sending it.
 function payNudgeEmail_(r, s) {
   var first = String(r.contact || '').trim().split(/\s+/)[0] || '';
   var level = String(r.tier || '').trim();
-  var lines = [
-    'Hi ' + (first || (r.company || 'there')) + ',',
-    'Thank you again for signing up to sponsor ' + RECEIPT_ORG + (level && !/^none/i.test(level) ? ' at the ' + level + ' level' : '') +
-      '! We\'re excited to have ' + (r.company || 'you') + ' with us this season.',
-    'Just a friendly reminder on how to send your ' + payNudgeMoney_(r.amount) + ' sponsorship. You can pay online with ACH or a credit card at ' + s.payUrl +
-      (s.address ? ', or mail a check payable to ' + RECEIPT_ORG + ' to ' + s.address : '') + '.',
-    'Please send it by ' + s.deadline + ' so everything is ready for the season. If it\'s already on the way, thank you, and please ignore this note.',
-    'If you have any questions, just reply to this email.',
-    'Thanks,\n' + RECEIPT_ORG
-  ];
+  if (/^none/i.test(level)) level = '';
+  var biz = r.company || 'you';
+  var sign = '';
+  try { sign = outreachSign_(); } catch (e) { console.log('pay nudge sign: ' + e); }
+  var lines = ['Hi ' + (first || (r.company ? r.company + ' team' : 'there')) + ','];
+  if (r.amount > 0) {
+    lines.push('Thank you again for sponsoring ' + RECEIPT_ORG + (level ? ' at the ' + level + ' level' : '') + '! We\'re excited to have ' + biz + ' with us this season.');
+    lines.push('There are a couple of ways to send your ' + payNudgeMoney_(r.amount) + ' sponsorship:\n' +
+      '• Online with a card or ACH at ' + s.payUrl +
+      (s.address ? '\n• By check, payable to ' + RECEIPT_ORG + ', mailed to ' + s.address : ''));
+  } else {
+    lines.push('Thank you again for signing up to sponsor ' + RECEIPT_ORG + '! We\'re excited to have ' + biz + ' with us this season.');
+    lines.push('Which sponsorship level would you like to go with? Just reply and let me know. Once you pick, you can pay online with a card or ACH at ' + s.payUrl +
+      (s.address ? ', or mail a check payable to ' + RECEIPT_ORG + ' to ' + s.address : '') + '.');
+  }
+  lines.push('Once your payment comes through, we\'ll send your sponsor packet and ask for what we need to give ' + biz + ' a shout out on our website and social media.');
+  lines.push(r.amount > 0 ? 'If it\'s already on the way, thank you, and please ignore this note. Any questions, just reply here.' : 'Any questions, just reply here.');
+  lines.push('Thanks!\n' + (sign || RECEIPT_ORG));
   var text = lines.join('\n\n');
   return { subject: 'Thank you for sponsoring LYBS', text: text, html: nudgeHtml_(text, true) };
 }
@@ -105,7 +137,7 @@ function payNudgeEmail_(r, s) {
 function payNudgeList() {
   var s = payNudgeSettings_();
   return {
-    settings: { missing: s.missing, live: s.live, testTo: !!s.testTo, sender: senderSettings_().ready, via: senderSettings_().via, days: PAY_NUDGE_DAYS },
+    settings: { missing: s.missing, live: s.live, testTo: !!s.testTo, sender: senderSettings_().ready, via: senderSettings_().via, days: PAY_NUDGE_DAYS, firstDays: PAY_NUDGE_FIRST_DAYS },
     items: payNudgeRows_().filter(function (x) { return x.due; }).map(function (x) {
       return { key: x.key, row: x.row, company: x.company, email: x.email, signed: x.signed, last: x.last };
     })
@@ -138,7 +170,7 @@ function payNudgeSend(data) {
   try {
     var row = findPayNudgeRow_(data.key);
     if (!row) return fail('That sponsor no longer needs a payment nudge. Refresh.');
-    if (!row.due) return fail('A reminder went to them less than ' + PAY_NUDGE_DAYS + ' days ago.');
+    if (!row.due) return fail('A reminder isn\'t due for them yet.');
     var m = payNudgeEmail_(row, s);
     var ed = editedNudge_(data);
     if (ed && ed.error) return fail(ed.error);
