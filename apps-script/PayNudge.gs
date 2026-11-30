@@ -28,6 +28,9 @@
  *                        RECEIPTS_TEST_TO only (shared with follow-ups)
  */
 
+// A note on the row that says "No payment reminders" keeps a sponsor out of
+// this list (Nate, Nov 30: a sponsor that pays through its own process).
+var PAY_NUDGE_SKIP = /\bno payment reminders?\b/i;
 var PAY_NUDGE_FIRST_DAYS = 6;
 var PAY_NUDGE_DAYS = 7;
 var PAY_NUDGE_URL_DEFAULT = 'https://www.lunenburgybs.com/donate';
@@ -64,7 +67,7 @@ function payNudgeRows_(today) {
   var col = function (re) { for (var i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
   var c = { company: col(/^(company|business)/), contact: col(/^contact$/), email: col(/^email/), status: col(/^status$/),
             paid: col(/^paid\??$/), amount: col(/^amount/), tier: col(new RegExp('^tier selected ' + SEASON)),
-            how: col(/^(paid how|payment method|paid by)/), signed: col(/^signed up/), last: col(/^last follow/) };
+            how: col(/^(paid how|payment method|paid by)/), signed: col(/^signed up/), last: col(/^last follow/), notes: col(/^notes?$/) };
   if (c.company < 0 || c.email < 0 || c.status < 0) return [];
   var get = function (r, k) { return c[k] < 0 ? '' : String(r.cells[c[k]] || '').trim(); };
   var out = [];
@@ -74,6 +77,7 @@ function payNudgeRows_(today) {
     if (!row.company || !row.email) return;
     var status = get(r, 'status');
     if (!payNudgeCommitted_(status, row.amount) || isYes_(get(r, 'paid')) || /\bin.?kind\b/i.test(get(r, 'how'))) return;
+    if (PAY_NUDGE_SKIP.test(get(r, 'notes'))) return;
     row.signed = sheetDay_(get(r, 'signed'));
     row.last = sheetDay_(get(r, 'last'));
     row.due = payNudgeDue_(row.signed, row.last, today);

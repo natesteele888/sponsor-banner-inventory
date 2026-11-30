@@ -172,7 +172,9 @@
   // Said yes and not paid: the first reminder a few days after they signed
   // up (right away with no day logged), then weekly from the last one. Its
   // own section, not Needs attention. (Nate, Nov 23; cadence Nov 30)
-  var PAY_NUDGE_FIRST_DAYS = 6, PAY_NUDGE_DAYS = 7;
+  // A note on the row that says "No payment reminders" keeps a sponsor out
+  // (Nate, Nov 30: a sponsor that pays through its own process).
+  var PAY_NUDGE_FIRST_DAYS = 6, PAY_NUDGE_DAYS = 7, NO_PAY_NUDGE = /\bno payment reminders?\b/i;
   function payNudgeFrom(s) { return s.lastFollow > s.signed ? s.lastFollow : s.signed; }
   function saidYes(s) {
     if (!s || isPrize(s)) return false;
@@ -181,7 +183,7 @@
   }
   function daysSince(day) { return Math.round((Date.parse(todayDay() + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) / 864e5); }
   function payNudgeDue(s) {
-    if (!saidYes(s) || s.paid || s.inKind || !/@/.test(String(s.email || ''))) return false;
+    if (!saidYes(s) || s.paid || s.inKind || NO_PAY_NUDGE.test(String(s.notes || '')) || !/@/.test(String(s.email || ''))) return false;
     if (s.lastFollow && s.lastFollow >= s.signed) return daysSince(s.lastFollow) >= PAY_NUDGE_DAYS;
     if (!s.signed) return true;
     return daysSince(s.signed) >= PAY_NUDGE_FIRST_DAYS;
