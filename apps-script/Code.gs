@@ -187,6 +187,9 @@ function route_(action, data) {
     if (action === 'outreachSent') return outreachSent(data);
     if (action === 'outreachTicket') return outreachTicket(data);
     if (action === 'outreachReview') return outreachReview(data);
+    if (action === 'followupList') return followupList(data);
+    if (action === 'followupPreview') return followupPreview(data);
+    if (action === 'followupSend') return followupSend(data);
     if (action === 'allowSent') return allowSent(data);
     if (action === 'sponsorPacketLink') return sponsorPacketLink(data);
     if (action === 'welcomeList') return welcomeList(data);
