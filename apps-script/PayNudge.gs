@@ -105,28 +105,41 @@ function payNudgeMoney_(n) {
   return '$' + (Math.round(n * 100) % 100 ? n.toFixed(2) : String(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-// One sponsor's reminder: thanks again, the ways to pay, and what comes
-// once the payment is in. Signed by the board member sending it.
+// One sponsor's reminder: thanks again, then plain steps to pay online or by
+// check, and that the receipt and sponsor packet come once payment is in.
+// Signed by the board member sending it. (Nate, Nov 30: "crystal clear")
+var PAY_NUDGE_BUTTONS = [500, 1000, 2500, 5000];   // amounts the donate page offers as buttons
 function payNudgeEmail_(r, s) {
   var first = String(r.contact || '').trim().split(/\s+/)[0] || '';
   var level = String(r.tier || '').trim();
   if (/^none/i.test(level)) level = '';
-  var biz = r.company || 'you';
+  var biz = r.company || 'your business';
   var sign = '';
   try { sign = outreachSign_(); } catch (e) { console.log('pay nudge sign: ' + e); }
+  var money = r.amount > 0 ? payNudgeMoney_(r.amount) : '';
+  var pick = !money ? 'pick your level’s amount, or Other and type it in'
+    : PAY_NUDGE_BUTTONS.indexOf(Math.round(r.amount)) >= 0 && r.amount === Math.round(r.amount) ? 'pick ' + money
+    : 'pick Other and type ' + money;
   var lines = ['Hi ' + (first || (r.company ? r.company + ' team' : 'there')) + ','];
-  if (r.amount > 0) {
-    lines.push('Thank you again for sponsoring ' + RECEIPT_ORG + (level ? ' at the ' + level + ' level' : '') + '! We\'re excited to have ' + biz + ' with us this season.');
-    lines.push('There are a couple of ways to send your ' + payNudgeMoney_(r.amount) + ' sponsorship:\n' +
-      '• Online with a card or ACH at ' + s.payUrl +
-      (s.address ? '\n• By check, payable to ' + RECEIPT_ORG + ', mailed to ' + s.address : ''));
+  if (money) {
+    lines.push('Thank you again for sponsoring ' + RECEIPT_ORG + (level ? ' at the ' + level + ' level' : '') + '! We’re excited to have ' + biz + ' with us this season. I wanted to make sure paying your ' + money + ' sponsorship is easy, so here are the two ways to do it.');
   } else {
-    lines.push('Thank you again for signing up to sponsor ' + RECEIPT_ORG + '! We\'re excited to have ' + biz + ' with us this season.');
-    lines.push('Which sponsorship level would you like to go with? Just reply and let me know. Once you pick, you can pay online with a card or ACH at ' + s.payUrl +
-      (s.address ? ', or mail a check payable to ' + RECEIPT_ORG + ' to ' + s.address : '') + '.');
+    lines.push('Thank you again for signing up to sponsor ' + RECEIPT_ORG + '! We’re excited to have ' + biz + ' with us this season. Which sponsorship level would you like to go with? Just reply and let me know. Once you’ve picked, here are the two ways to pay.');
   }
-  lines.push('Once your payment comes through, we\'ll send your sponsor packet and ask for what we need to give ' + biz + ' a shout out on our website and social media.');
-  lines.push(r.amount > 0 ? 'If it\'s already on the way, thank you, and please ignore this note. Any questions, just reply here.' : 'Any questions, just reply here.');
+  lines.push('To pay online by card or bank (ACH):\n' +
+    '1. Go to ' + s.payUrl + '\n' +
+    '2. Under "I want to donate," ' + pick + '.\n' +
+    '3. Choose card or electronic check and fill in your name and email.\n' +
+    '4. In Comments, type ' + biz + ' and "' + SEASON + ' sponsor" so we can match it to you.\n' +
+    '5. Tap Donate Now!');
+  if (s.address) {
+    lines.push('To pay by check:\n' +
+      '1. Make it payable to ' + RECEIPT_ORG + '.\n' +
+      '2. Write ' + biz + ' on the memo line.\n' +
+      '3. Mail it to ' + s.address + '.');
+  }
+  lines.push('Once your payment comes in, I’ll email your receipt along with your sponsor packet. The packet is where you’ll send us your logo and a little about ' + biz + ', so we can give you a shout out on our website and social media.');
+  lines.push(money ? 'If it’s already on the way, thank you, and please ignore this note. Any questions, just reply here.' : 'Any questions, just reply here.');
   lines.push('Thanks!\n' + (sign || RECEIPT_ORG));
   var text = lines.join('\n\n');
   return { subject: 'Thank you for sponsoring LYBS', text: text, html: nudgeHtml_(text, true) };
