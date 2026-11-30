@@ -125,7 +125,8 @@
       walkIn: colOf(t, /^walk.?in/),
       how: colOf(t, /^(paid how|payment method|paid by)/),
       signed: colOf(t, /^signed up/),
-      lastFollow: colOf(t, /^last follow/)
+      lastFollow: colOf(t, /^last follow/),
+      signSpot: colOf(t, /^sign spot/)
     };
     var picks = {};
     (S.book.teams || []).forEach(function (p) { picks[p.key] = p; });
@@ -144,6 +145,7 @@
         owedBanner: yes(get('owedBanner')), owedPlaque: yes(get('owedPlaque')),
         sheetTeam: get('team'), pick: pick, notes: get('notes'),
         address: get('address'), area: townOf(get('address')), walkIn: yes(get('walkIn')),
+        signSpot: get('signSpot'),
         how: get('how'), signed: sheetDay(get('signed')), lastFollow: sheetDay(get('lastFollow')), inKind: IN_KIND.test(get('how')) || PAID_IN_KIND.test(get('notes')),
         team: hasTeam(pick) ? [pick.division, pick.team].filter(Boolean).join(' · ') : get('team')
       };
@@ -2238,7 +2240,7 @@
     // sheet, exactly as the sheet has it, one tap away.
     var season = Number(S.book.season), key = [], rest = [];
     var KEY = [/^contact$/, /^email/, /^phone/, /^address/, /^lybs owner/, /^contacted/, new RegExp('^tier selected ' + season),
-      /^amount/, /^paid$/, /^(paid how|payment method|paid by)/, /^(associated team|team)$/, /^notes?$/];
+      /^amount/, /^paid$/, /^(paid how|payment method|paid by)/, /^(associated team|team)$/, /^sign spot/, /^notes?$/];
     t.headers.forEach(function (h, i) {
       var v = s.cells[i] || '';
       if (!h || !v || /^false$/i.test(v)) return;
@@ -2295,6 +2297,12 @@
   }
   // The banner photos on file for this sponsor, small, so the board can see
   // whether the banner is current. Photos load through the signed-in backend.
+  // The field a banner is placed on in Banner stock, or ''.
+  function spotName(b) {
+    var F = window.Fields, sp = F && F.parse(b.locationLabel);
+    return sp ? 'At ' + F.label(F.byId(sp.field)) : '';
+  }
+
   function renderBanner(s) {
     var box = $('#spBanner'), esc = A().esc;
     box.innerHTML = '<p class="hint">Looking for a banner…</p>';
@@ -2302,16 +2310,19 @@
       if (S.current !== s) return;
       var list = bannersFor(s);
       renderMarks(s, list);
+      // Where the sponsor asked for their sign to go (Nate, Nov 30), in their
+      // words, so whoever hangs it sees it next to where it's placed.
+      var ask = s.signSpot ? '<p class="sp-ask"><b>They asked for:</b> ' + esc(s.signSpot) + '</p>' : '';
       if (!list.length) {
-        box.innerHTML = '<p class="hint">No banner on file' + (s.owedBanner ? '. The sheet says they’re owed one.' : '.') + '</p>';
+        box.innerHTML = ask + '<p class="hint">No banner on file' + (s.owedBanner ? '. The sheet says they’re owed one.' : '.') + '</p>';
         return;
       }
-      box.innerHTML = list.slice(0, 4).map(function (b) {
+      box.innerHTML = ask + list.slice(0, 4).map(function (b) {
         var when = /^\d{4}-\d{2}-\d{2}/.test(String(b.updatedAt || '')) ? 'Updated ' + fmtDay(String(b.updatedAt).slice(0, 10)) + ', ' + String(b.updatedAt).slice(0, 4) : '';
         return '<div class="sp-bn" data-file="' + esc(b.driveFileId || '') + '">' +
           '<button class="sp-bn-thumb" type="button" aria-label="See the banner photo larger"><span class="sp-bn-ph"></span></button>' +
           '<div class="sp-bn-info"><b>' + esc(b.tier ? b.tier + ' banner' : 'Banner') + '</b>' +
-          A().facts([b.hung ? 'Hung' : 'Not hung', b.condition, when]) + '</div>' +
+          A().facts([b.hung ? 'Hung' : 'Not hung', spotName(b), b.condition, when]) + '</div>' +
           '<img class="sp-bn-big hidden" alt="Banner photo"></div>';
       }).join('') + (list.length > 4 ? '<p class="hint">' + (list.length - 4) + ' more in Banner stock.</p>' : '') +
         '<p class="hint">Check the photo matches their current name and logo.</p>';
