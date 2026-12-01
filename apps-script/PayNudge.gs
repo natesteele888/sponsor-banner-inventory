@@ -23,6 +23,7 @@
  *   PAY_NUDGE_URL        the page where sponsors pay online (default: the
  *                        league's own donate page)
  *   RECEIPT_ORG_ADDRESS  where checks go (shared with receipts)
+ *   TREASURER_NAME       who checks are mailed to (blank: "Attn: Treasurer")
  *   SPONSOR_DEADLINE     the last day for sponsors (shared with follow-ups)
  *   NUDGES_LIVE          "on" sends to sponsors; anything else sends tests to
  *                        RECEIPTS_TEST_TO only (shared with follow-ups)
@@ -39,6 +40,9 @@ function payNudgeSettings_() {
   var s = nudgeSettings_();
   var u = String(PropertiesService.getScriptProperties().getProperty('PAY_NUDGE_URL') || '').trim();
   s.payUrl = /^https:\/\/[^\s<>"]+$/.test(u) ? u : PAY_NUDGE_URL_DEFAULT;
+  // The Become a Sponsor page, where they pick a level and find how to pay.
+  s.levels = outreachSettings_().levels || s.payUrl;
+  s.treasurer = String(PropertiesService.getScriptProperties().getProperty('TREASURER_NAME') || '').trim();
   return s;
 }
 
@@ -109,10 +113,10 @@ function payNudgeMoney_(n) {
   return '$' + (Math.round(n * 100) % 100 ? n.toFixed(2) : String(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-// One sponsor's reminder: thanks again, then plain steps to pay online or by
-// check, and that the receipt and sponsor packet come once payment is in.
-// Signed by the board member sending it. (Nate, Nov 30: "crystal clear")
-var PAY_NUDGE_BUTTONS = [500, 1000, 2500, 5000];   // amounts the donate page offers as buttons
+// One sponsor's reminder, in the order the steps go (Nate, Dec 1): thanks
+// for pledging, then pick a level and pay on the Become a Sponsor page, or
+// mail a check to the treasurer at the PO box, and the packet comes once the
+// payment is in. Signed by the board member sending it.
 function payNudgeEmail_(r, s) {
   var first = String(r.contact || '').trim().split(/\s+/)[0] || '';
   var level = String(r.tier || '').trim();
@@ -121,29 +125,18 @@ function payNudgeEmail_(r, s) {
   var sign = '';
   try { sign = outreachSign_(); } catch (e) { console.log('pay nudge sign: ' + e); }
   var money = r.amount > 0 ? payNudgeMoney_(r.amount) : '';
-  var pick = !money ? 'pick your level’s amount, or Other and type it in'
-    : PAY_NUDGE_BUTTONS.indexOf(Math.round(r.amount)) >= 0 && r.amount === Math.round(r.amount) ? 'pick ' + money
-    : 'pick Other and type ' + money;
+  var picked = level && money ? ' You picked ' + level + ' (' + money + ').' : level ? ' You picked ' + level + '.' : '';
   var lines = ['Hi ' + (first || (r.company ? r.company + ' team' : 'there')) + ','];
-  if (money) {
-    lines.push('Thank you again for sponsoring ' + RECEIPT_ORG + (level ? ' at the ' + level + ' level' : '') + '! We’re excited to have ' + biz + ' with us this season. I wanted to make sure paying your ' + money + ' sponsorship is easy, so here are the two ways to do it.');
-  } else {
-    lines.push('Thank you again for signing up to sponsor ' + RECEIPT_ORG + '! We’re excited to have ' + biz + ' with us this season. Which sponsorship level would you like to go with? Just reply and let me know. Once you’ve picked, here are the two ways to pay.');
-  }
-  lines.push('To pay online by card or bank (ACH):\n' +
-    '1. Go to ' + s.payUrl + '\n' +
-    '2. Under "I want to donate," ' + pick + '.\n' +
-    '3. Choose card or electronic check and fill in your name and email.\n' +
-    '4. In Comments, type ' + biz + ' and "' + SEASON + ' sponsor" so we can match it to you.\n' +
-    '5. Tap Donate Now!');
+  lines.push('Thank you for pledging to sponsor ' + RECEIPT_ORG + ' this season! We’re excited to have ' + biz + ' with us.' + picked +
+    ' The next step is picking your level and paying for it.');
+  lines.push('To pick your level and pay online by card or bank (ACH), go to our Become a Sponsor page:\n' + s.levels +
+    '\nIn the comments, add ' + biz + ' so we can match the payment to you.');
   if (s.address) {
-    lines.push('To pay by check:\n' +
-      '1. Make it payable to ' + RECEIPT_ORG + '.\n' +
-      '2. Write ' + biz + ' on the memo line.\n' +
-      '3. Mail it to ' + s.address + '.');
+    lines.push('Or mail a check made payable to ' + RECEIPT_ORG + ', with ' + biz + ' on the memo line, to:\n' +
+      (s.treasurer ? s.treasurer + ', Treasurer' : 'Attn: Treasurer') + '\n' + s.address);
   }
-  lines.push('Once your payment comes in, I’ll email your receipt along with your sponsor packet. The packet is where you’ll send us your logo and a little about ' + biz + ', so we can give you a shout out on our website and social media.');
-  lines.push(money ? 'If it’s already on the way, thank you, and please ignore this note. Any questions, just reply here.' : 'Any questions, just reply here.');
+  lines.push('Once your payment is in, I’ll email your receipt along with your sponsor packet. The packet is where you’ll send us your logo and a little about ' + biz + ', so we can give you a shout out on our website and social media.');
+  lines.push('If it’s already on the way, thank you, and please ignore this note. Any questions, just reply here.');
   lines.push('Thanks!\n' + (sign || RECEIPT_ORG));
   var text = lines.join('\n\n');
   return { subject: 'Thank you for sponsoring LYBS', text: text, html: nudgeHtml_(text, true) };
@@ -187,7 +180,7 @@ function payNudgeSend(data) {
   try {
     var row = findPayNudgeRow_(data.key);
     if (!row) return fail('That sponsor no longer needs a payment nudge. Refresh.');
-    if (!row.due) return fail('A reminder isn\'t due for them yet.');
+    if (!row.due && data.early !== true) return fail('A reminder isn\'t due for them yet.');
     var m = payNudgeEmail_(row, s);
     var ed = editedNudge_(data);
     if (ed && ed.error) return fail(ed.error);
