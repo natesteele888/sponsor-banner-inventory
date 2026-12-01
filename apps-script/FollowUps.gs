@@ -19,7 +19,8 @@
  * one more two weeks after that, then stop.
  *
  * Held (can't be picked): they wrote back to the owner's Gmail after the
- * first email (an auto-reply or out-of-office doesn't count), the first email
+ * first email (an auto-reply, a "we got your email" note, an out-of-office
+ * or a newsletter doesn't count), the first email
  * bounced, no first email is found in the owner's sent mail, both follow-ups
  * already went, or the row was set aside for review.
  *
@@ -34,7 +35,18 @@ var FOLLOWUP_SECOND_DAYS = 14;   // after the first follow-up
 var FOLLOWUP_MAX = 2;
 var FOLLOWUP_DAY_MAX = 40;
 var FOLLOWUP_FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|aol|icloud|me|mac|comcast|verizon|charter|att|sbcglobal|protonmail)\./i;
-var FOLLOWUP_AUTO = /^(automatic reply|auto.?reply|out of (the )?office|undeliverable|delivery status|mail delivery|returned mail)/i;
+var FOLLOWUP_AUTO = /^(automatic reply|auto.?reply|auto.?response|out of (the )?office|undeliverable|delivery status|mail delivery|returned mail)|^(re:\s*)?(thank(s| you) for (your (email|message|inquiry|note)|contacting|reaching out|writing)|we('ve| have) received your|your (message|email|request|inquiry) (has been|was) received)/i;
+// An automatic answer or a mailing list says so in its headers: a
+// "we got your email" note or a newsletter is not
+// someone writing back.
+function followupIsAuto_(h) {
+  var auto = String(h['auto-submitted'] || '').toLowerCase();
+  if (auto && auto !== 'no') return true;
+  if (/^(bulk|junk|list|auto_reply)$/i.test(String(h['precedence'] || '').trim())) return true;
+  if (h['x-autoreply'] || h['x-autorespond'] || h['x-auto-response-suppress'] && /all|oof|autoreply/i.test(h['x-auto-response-suppress'])) return true;
+  if (h['list-unsubscribe'] || h['list-id']) return true;
+  return FOLLOWUP_AUTO.test(String(h.subject || '').trim());
+}
 
 function followupLog_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(FOLLOWUP_PROP) || '{}') || {}; } catch (e) { return {}; }
@@ -65,7 +77,7 @@ function gmailHeader_(id, names) {
 // whether anyone at that business has written back since.
 function followupMail_(email, fresh) {
   email = String(email || '').toLowerCase();
-  var cache = CacheService.getScriptCache(), ck = 'fu1.' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
+  var cache = CacheService.getScriptCache(), ck = 'fu2.' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
   if (!fresh) { var hit = cache.get(ck); if (hit) { try { return JSON.parse(hit); } catch (e) { } } }
   var out = { first: '', firstId: '', thread: '', replied: '', bounced: false, error: '' };
   var sent = gmailList_('in:sent to:' + email + ' subject:"' + OUTREACH_SUBJECT + '"', 20);
@@ -79,8 +91,8 @@ function followupMail_(email, fresh) {
     var from = FOLLOWUP_FREE_MAIL.test(dom) ? email : email + ' OR ' + dom;
     var back = gmailList_('-in:sent -in:chats after:' + after + ' from:(' + from + ')', 10) || [];
     back.some(function (m) {
-      var h = gmailHeader_(m.id, ['Subject']);
-      if (FOLLOWUP_AUTO.test(String(h.subject || ''))) return false;
+      var h = gmailHeader_(m.id, ['Subject', 'Auto-Submitted', 'Precedence', 'X-Autoreply', 'X-Autorespond', 'X-Auto-Response-Suppress', 'List-Unsubscribe', 'List-Id']);
+      if (followupIsAuto_(h)) return false;
       out.replied = dayOf_(new Date(gmailIdTime_(m.id)));
       return true;
     });
