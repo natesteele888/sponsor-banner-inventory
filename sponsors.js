@@ -2904,7 +2904,7 @@
       (items.length ? '<ul class="or-list">' + items.map(function (s) {
         var from = payNudgeFrom(s);
         return '<li class="or-item rc-item" data-row="' + s.row + '"><div class="or-row"><div class="or-main"><b>' + esc(s.company) + '</b>' +
-          '<div class="or-to">' + esc([s.tier, s.amount ? fmtMoney(s.amount) : ''].filter(Boolean).join(' · ')) + (s.email ? ' · To ' + esc(s.email) : '') + '</div>' +
+          '<div class="or-to">' + esc([s.tier, s.amount ? fmtMoney(s.amount) : '', s.email ? 'To ' + s.email : ''].filter(Boolean).join(' · ')) + '</div>' +
           '<p class="hint">' + esc(s.signed ? 'Said yes ' + fmtDay(s.signed) : 'No sign-up day on the sheet') +
             esc(s.lastFollow && s.lastFollow >= s.signed ? ' · last reminder ' + fmtDay(s.lastFollow) : '') + '</p>' +
           '<div class="rc-msg" role="status"></div></div>' +
