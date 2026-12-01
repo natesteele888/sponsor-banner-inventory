@@ -789,6 +789,25 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 .season-order { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
 .season-order h3 { margin: 0 0 4px; font-size: 16px; }
 .season-order .hint { margin: 2px 0; }
+.so-list { list-style: none; margin: 8px 0; padding: 0; }
+.so-list li + li { border-top: 1px solid var(--line); }
+.so-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; padding: 8px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.so-item b { grid-column: 1; }
+.so-cost { grid-column: 2; grid-row: 1; color: var(--ink2); font-size: 14px; }
+.so-why, .so-said { grid-column: 1 / -1; font-size: 13px; }
+.so-why { color: var(--gold); font-weight: 600; }
+.so-why.ok { color: var(--ok, #2f855a); }
+.so-said { color: var(--ink2); }
+.season-stock summary { cursor: pointer; list-style: none; }
+.season-stock summary::-webkit-details-marker { display: none; }
+.season-stock summary h3 { display: inline; }
+.season-stock summary::after { content: ' \25B8'; color: var(--ink2); }
+.season-stock details[open] summary::after { content: ' \25BE'; }
+.st-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 0; }
+.st-ok { grid-column: 2; grid-row: 1; font-size: 14px; font-weight: 600; }
+.st-ok.ok { color: var(--ok, #2f855a); }
+.st-ok.no { color: var(--bad, #c0392b); }
+.st-item .so-said { grid-column: 1 / -1; }
 .sp-packet { margin: 4px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .pk-wait .pk-item { padding: 4px 0; }
 
