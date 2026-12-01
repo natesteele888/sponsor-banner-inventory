@@ -1601,11 +1601,15 @@
 
   // The Contacted? column: blank (or "No") means nobody has reached out yet;
   // a name or "Yes" means someone has; "Not sponsoring" means they said no,
-  // which also takes them off the follow-up emails.
+  // which also takes them off the follow-up emails; "Didn't respond" means
+  // no answer after both follow-ups.
   function contactState(s) {
     var c = colOf(mainTab(), /^contacted/);
     var v = c < 0 ? '' : String(s.cells[c] || '').trim();
     if (/not spons|declin|^pass/i.test(v)) return 'not';
+    // No answer after both follow-ups (Nate, Nov 30): done for this year,
+    // and not the same as a no.
+    if (/didn.?t respond|no response|no reply/i.test(v)) return 'gone';
     return !v || /^no$/i.test(v) ? 'none' : 'yes';
   }
 
@@ -2216,7 +2220,7 @@
         ? ' · <a href="' + esc(S.book.sheetUrl) + '" target="_blank" rel="noopener">Open the sheet</a>' : '');
 
     renderOtherTabs();
-    renderPayRem(); applyOrSub();
+    renderPayRem(); renderPipe(); applyOrSub();
   }
 
   // The sheet's other tabs (website form log, jerseys, plaques), as they are.
@@ -2529,6 +2533,13 @@
     $('#spOutreach').addEventListener('change', outreachChange);
     $('#spFollowups').addEventListener('click', function (e) { var b = e.target.closest('button[data-fu]'); if (b) fuAct(b); });
     $('#spOrTabs').addEventListener('click', function (e) { var b = e.target.closest('button[data-orsub]'); if (b) setOrSub(b.dataset.orsub); });
+    $('#spPipe').addEventListener('click', function (e) { var b = e.target.closest('button[data-pp]'); if (b) ppAct(b); });
+    $('#spPipe').addEventListener('change', function (e) { if (e.target.matches('select[data-pp="owner"]')) { S.ppOwner = e.target.value; renderPipe(); } });
+    $('#spPipe').addEventListener('toggle', function (e) {
+      var d = e.target; if (!d.matches || !d.matches('details.pp-sec')) return;
+      var v = ppShut(); v[d.dataset.k] = !d.open;
+      try { localStorage.setItem('lybsPpShut', JSON.stringify(v)); } catch (x) { }
+    }, true);
     $('#spPayRem').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-pr="preview"]'); if (!b) return;
       var li = b.closest('.or-item');
@@ -2864,14 +2875,15 @@
   }
   function orCounts() {
     return {
+      steps: ppYours(),
       first: S.outreach ? S.outreach.items.filter(orReady).length : 0,
       follow: payRemItems().length + (S.fu ? S.fu.items.filter(fuReady).length : 0)
     };
   }
   function orSub() {
     if (S.orSub) return S.orSub;
-    try { var v = localStorage.getItem('lybsOrSub'); if (OR_SUB[v]) return v; } catch (e) { }
-    return 'first';
+    try { var v = localStorage.getItem('lybsOrSub2'); if (OR_SUB[v]) return v; } catch (e) { }
+    return 'steps';
   }
   function applyOrSub() {
     var on = S.mode === 'outreach', sub = orSub();
@@ -2883,7 +2895,7 @@
   function setOrSub(k) {
     if (!OR_SUB[k]) return;
     S.orSub = k;
-    try { localStorage.setItem('lybsOrSub', k); } catch (e) { }
+    try { localStorage.setItem('lybsOrSub2', k); } catch (e) { }
     applyMode();
   }
   function renderOrTabs() {
@@ -2895,7 +2907,7 @@
       return '<button type="button" role="tab" class="sp-subtab' + (k === sub ? ' on' : '') + '" data-orsub="' + k + '" aria-selected="' + (k === sub) + '">' +
         label + (c ? '<span class="tab-badge">' + (c > 99 ? '99+' : c) + '</span>' : '') + '</button>';
     };
-    box.innerHTML = btn('first', 'First emails', n.first) + btn('follow', 'Follow-ups', n.follow);
+    box.innerHTML = btn('steps', 'Steps', n.steps) + btn('first', 'First emails', n.first) + btn('follow', 'Follow-ups', n.follow);
   }
   function renderPayRem() {
     var box = $('#spPayRem'), esc = A().esc;
@@ -2916,6 +2928,261 @@
           '<div class="rc-preview hidden"></div></li>';
       }).join('') + '</ul>' : '<p class="hint">No payment reminders are due right now.</p>');
     renderOrTabs();
+  }
+
+  // ---------- Outreach: Steps ----------
+  // Every sponsor's step, in the order it happens, and the one thing to do
+  // next (Nate, Nov 30): reached out; then yes, no, or no reply; signed up
+  // (site form, email or the mailed sheet); paid; packet sent; packet back;
+  // then listing, jersey and banner. A no gets a thank-you he sends himself.
+  // No reply after both follow-ups gets marked "Didn't respond", which is not
+  // a no. Hit-a-thon prize donors stay out. Each step is one line in PIPE, so
+  // another one is easy to add.
+  var DIDNT_RESPOND = 'Didn’t respond', PP_NOREPLY_DAYS = 7, PP_THANKS = 'Thank-you';
+  var PIPE = [
+    { k: 'reach', t: 'Not reached out yet' },
+    { k: 'wrote', t: 'Wrote back' },
+    { k: 'wait', t: 'Reached out, waiting on a reply' },
+    { k: 'noreply', t: 'No reply after both follow-ups' },
+    { k: 'no', t: 'Said no' },
+    { k: 'gone', t: 'Didn’t respond' },
+    { k: 'yes', t: 'Signed up, not paid' },
+    { k: 'paid', t: 'Paid, send their packet' },
+    { k: 'pksent', t: 'Packet sent, waiting for it back' },
+    { k: 'pkback', t: 'Packet back: listing, jersey, banner' },
+    { k: 'done', t: 'All set' }
+  ];
+  var PP_SHUT_DEFAULT = { reach: true, wait: true, gone: true, done: true, pksent: true };
+  function ppShut() {
+    var v = null;
+    try { v = JSON.parse(localStorage.getItem('lybsPpShut') || 'null'); } catch (e) { }
+    return v && typeof v === 'object' ? v : Object.assign({}, PP_SHUT_DEFAULT);
+  }
+  // Follow-up state for a row: every owner's rows when that list has come
+  // in, else the signed-in person's own.
+  function ppFu(s) {
+    var F = S.ppFu || S.fu;
+    if (!F || !F.items) return null;
+    return F.items.filter(function (i) { return Number(i.row) === Number(s.row) && nameKey(i.company) === s.key; })[0] || null;
+  }
+  function ppDay(v) { var d = sheetDay(v); return d ? fmtDay(d) : String(v || ''); }
+  // "2026-12-01 Thank-you" in Last follow-up: the day the thank-you went.
+  function ppThanked(s) {
+    var c = colOf(mainTab(), /^last follow/), v = c < 0 ? '' : String(s.cells[c] || '');
+    return /thank/i.test(v) ? sheetDay(v) || 'yes' : '';
+  }
+  // What's left once their packet is back: their team (the jersey) and
+  // their banner. The listing comes from what they sent in the packet.
+  function ppLeft(s) {
+    var left = [];
+    if (!s.team) left.push('pick their team for the jersey');
+    var bn = (A().banners && A().banners()) ? bannersFor(s) : [];
+    if (s.owedBanner || !bn.length) left.push('their banner');
+    return left;
+  }
+  // One sponsor: its step, its next move, and the buttons for it.
+  // cls: 'you' when the next move is the board's, 'wait' when it's theirs.
+  function ppItem(s) {
+    if (!s || isPrize(s)) return null;
+    var b = function (k, label, main) { return [k, label, !!main]; };
+    var yn = [b('yes', 'Said yes'), b('no', 'Said no')];
+    var mail = /@/.test(String(s.email || ''));
+    if (isIn(s) || saidYes(s)) {
+      var st = stepsOf(s);
+      if (!st.paid.done) {
+        var pn = payNudgeStatus(s), ready = pn && pn.state === 'ready';
+        return { k: 'yes', cls: ready ? 'you' : 'wait', next: (s.signed ? 'Signed up ' + fmtDay(s.signed) + '. ' : '') + (pn ? pn.text : 'Mark paid when the money comes in.'),
+                 acts: ready ? [b('follow', 'Payment reminder', 1), b('card', 'Mark paid')] : [b('card', 'Mark paid', 1)] };
+      }
+      if (packetFor(s)) {
+        var left = ppLeft(s);
+        return left.length
+          ? { k: 'pkback', cls: 'you', next: 'Still to do: ' + left.join(', ') + '. Their listing details are in the packet.', acts: [b('card', 'Open', 1)] }
+          : { k: 'done', next: 'Team and banner set. Their listing details are in the packet.', acts: [] };
+      }
+      if (st.packet.done) return { k: 'pksent', cls: 'wait', next: 'Packet sent' + (/^Yes, /.test(st.packet.label) ? ' ' + st.packet.label.slice(5) : '') + '. Waiting for them to fill it in.', acts: [] };
+      return { k: 'paid', cls: 'you', next: st.receipt.label === 'No, add their email first' ? 'Add their email, then send the receipt with the packet link.' : 'Send their receipt. It carries the packet link.',
+               acts: mail ? [b('receipts', 'Receipts', 1)] : [b('card', 'Add email', 1)] };
+    }
+    var cs = contactState(s);
+    if (cs === 'not') {
+      var th = ppThanked(s);
+      if (th) return { k: 'no', next: 'Thanked' + (th === 'yes' ? '' : ' ' + fmtDay(th)) + '.', acts: [] };
+      if (!mail) return { k: 'no', cls: 'wait', next: 'No email on the sheet for a thank-you.', acts: [b('card', 'Open')] };
+      return { k: 'no', cls: 'you', next: 'Send a thank-you for considering it.',
+               acts: S.ppOpen && S.ppOpen[s.row] ? [b('thanked', 'I sent it', 1), b('thanks', 'Open it again')] : [b('thanks', 'Write thank-you', 1)] };
+    }
+    if (cs === 'gone') return { k: 'gone', next: 'Done for this year.', acts: [b('undo', 'Undo')] };
+    if (cs === 'none' && !/^contacted$/i.test(String(s.status || ''))) {
+      return { k: 'reach', next: s.walkIn ? 'Walk-in only: drop off the printed form.' : mail ? 'Send the first email.' : 'No email on the sheet. Add one, or reach out in person.',
+               acts: (mail && !s.walkIn ? [b('first', 'First emails', 1)] : [b('card', 'Open', 1)]).concat(yn) };
+    }
+    var fu = ppFu(s);
+    if (fu && fu.replied) return { k: 'wrote', cls: 'you', next: 'Wrote back ' + ppDay(fu.replied) + '. Answer them, then mark yes or no.', acts: [b('yes', 'Said yes', 1), b('no', 'Said no')] };
+    if (fu && fu.n >= 2) {
+      var last = sheetDay(fu.last);
+      if (!last || daysSince(last) >= PP_NOREPLY_DAYS)
+        return { k: 'noreply', cls: 'you', next: 'Last follow-up ' + ppDay(fu.last) + ', no reply.', acts: [b('gone', 'Mark didn’t respond', 1)].concat(yn) };
+      return { k: 'wait', cls: 'wait', next: 'Last follow-up sent ' + fmtDay(last) + '. No reply by ' + fmtDay(dayPlus(last, PP_NOREPLY_DAYS)) + ' and it moves to mark as didn’t respond.', acts: yn };
+    }
+    if (fu && fuReady(fu)) return { k: 'wait', cls: 'you', next: (fu.n ? 'Last' : 'First') + ' follow-up ready to send.', acts: [b('follow', 'Follow-ups', 1)].concat(yn) };
+    if (fu && fu.next && !fu.hold.length) return { k: 'wait', cls: 'wait', next: (fu.n ? 'Last' : 'First') + ' follow-up goes ' + ppDay(fu.next) + '.', acts: yn };
+    if (fu && fu.hold.length) return { k: 'wait', cls: 'wait', next: fu.hold[0], acts: yn };
+    return { k: 'wait', cls: 'wait', next: s.lastFollow ? 'Last touch ' + fmtDay(s.lastFollow) + '.' : 'Waiting on a reply.', acts: yn };
+  }
+  function ppAll() {
+    if (!S.book || !canEdit()) return [];
+    var own = S.ppOwner || '';
+    return sponsors().map(function (s) { var it = ppItem(s); if (it) it.s = s; return it; }).filter(function (it) {
+      if (!it) return false;
+      if (own === '-') return !it.s.owner;
+      return !own || it.s.owner === own;
+    });
+  }
+  // Steps whose next move is outreach's to make: a reply to answer, a
+  // didn't-respond to mark, a thank-you to send.
+  function ppYours() {
+    if (!S.book || !canEdit()) return 0;
+    return ppAll().filter(function (it) { return it.cls === 'you' && (it.k === 'wrote' || it.k === 'noreply' || it.k === 'no'); }).length;
+  }
+  function loadPipeFu() {
+    if (S.ppFuAsked || !canEdit()) return;
+    S.ppFuAsked = true;
+    A().apiPost({ action: 'followupList', owner: '' }).then(function (res) {
+      if (res && res.ok) { S.ppFu = res; renderPipe(); syncSpTabs(); }
+      else S.ppFuAsked = false;
+    }).catch(function () { S.ppFuAsked = false; });
+  }
+  function renderPipe() {
+    var box = $('#spPipe'), esc = A().esc;
+    if (!box) return;
+    if (!S.book || !canEdit()) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    if (S.mode === 'outreach' && orSub() === 'steps') loadPipeFu();
+    var all = ppAll(), by = {}, shut = ppShut(), owners = [];
+    PIPE.forEach(function (p) { by[p.k] = []; });
+    all.forEach(function (it) { (by[it.k] || (by[it.k] = [])).push(it); });
+    sponsors().forEach(function (s) { if (s.owner && !/^(yes|no|y|n|x|true|false)$/i.test(s.owner) && owners.indexOf(s.owner) < 0) owners.push(s.owner); });
+    if (!S.ppBanners && A().whenBannersLoaded) { S.ppBanners = true; A().whenBannersLoaded().then(function () { renderPipe(); }); }
+    owners.sort();
+    var opt = function (v, label) { return '<option value="' + esc(v) + '"' + (v === (S.ppOwner || '') ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+    var money = { yes: 1, paid: 1, pksent: 1, pkback: 1, done: 1 };
+    var row = function (it) {
+      var s = it.s;
+      return '<li class="or-item" data-row="' + s.row + '"><div class="or-row"><div class="or-main">' +
+        '<button class="pp-name" type="button" data-pp="card">' + esc(shownName(s.company)) + '</button>' +
+        '<div class="or-to">' + esc([s.tier && isIn(s) ? s.tier : '', isIn(s) && s.amount ? fmtMoney(s.amount) : '', s.owner].filter(Boolean).join(' · ')) + '</div>' +
+        '<p class="pp-next' + (it.cls ? ' ' + it.cls : '') + '">' + esc(it.next) + '</p>' +
+        (it.acts.length ? '<div class="pp-acts">' + it.acts.map(function (a) {
+          return '<button class="btn small' + (a[2] ? ' primary' : '') + '" type="button" data-pp="' + a[0] + '">' + esc(a[1]) + '</button>';
+        }).join('') + '</div>' : '') +
+        '<div class="rc-msg" role="status"></div></div></div></li>';
+    };
+    var html = '<h3>Steps</h3>' +
+      '<p class="pp-path">Reached out → yes, no or no reply → signed up → paid → packet sent → packet back → listing, jersey and banner.</p>' +
+      '<div class="or-top"><label>Owner <select data-pp="owner">' + opt('', 'Anyone') + opt('-', 'No owner') + owners.map(function (o) { return opt(o, o); }).join('') + '</select></label></div>' +
+      (S.ppFu ? '' : '<p class="hint">Checking everyone’s follow-ups in Gmail…</p>') +
+      '<div class="rc-msg pp-msg" role="status">' + (S.ppLast || '') + '</div>';
+    PIPE.forEach(function (p) {
+      var rows = by[p.k] || [];
+      if (!rows.length) return;
+      // The ones with a move to make first, then the biggest, then A to Z.
+      rows.sort(function (a, b2) {
+        return (a.cls === 'you' ? 0 : 1) - (b2.cls === 'you' ? 0 : 1) || (money[p.k] ? b2.s.amount - a.s.amount : 0) || a.s.company.localeCompare(b2.s.company);
+      });
+      var you = rows.filter(function (it) { return it.cls === 'you'; }).length;
+      var open = shut[p.k] === undefined ? you > 0 : !shut[p.k];
+      html += '<details class="rc-box pp-sec' + (you ? ' pp-you' : '') + '" data-k="' + p.k + '"' + (open ? ' open' : '') + '><summary><b>' + esc(p.t) +
+        ' <span class="pp-n">(' + rows.length + (you && you !== rows.length ? ', ' + you + ' to do' : '') + ')</span></b></summary>' +
+        (p.k === 'noreply' && you > 1 ? '<p class="pp-all"><button class="btn small" type="button" data-pp="allgone">Mark all ' + you + ' didn’t respond</button></p>' : '') +
+        '<ul class="or-list">' + rows.map(row).join('') + '</ul></details>';
+    });
+    if (!all.length) html += '<p class="hint">Nobody here for that owner.</p>';
+    box.innerHTML = html;
+  }
+  function ppThankText(s) {
+    var first = String(s.contact || '').trim().split(/\s+/)[0] || '';
+    var greet = first && !/@/.test(first) && /^[A-Za-z][A-Za-z.'\-]*$/.test(first) ? first : shownName(s.company) + ' team';
+    var sign = String((S.outreach && S.outreach.sign) || (S.ppFu && S.ppFu.sign) || (S.fu && S.fu.sign) || '').split('\n')[0];
+    return ['Hi ' + greet + ',',
+      'Thank you for considering a sponsorship with Lunenburg Youth Baseball & Softball this season, and for letting us know.',
+      'If anything changes, we’d love to have ' + shownName(s.company) + ' with us in a future season.',
+      'Thanks again,\n' + (sign ? sign + '\n' : '') + 'Lunenburg Youth Baseball & Softball'].join('\n\n');
+  }
+  function ppEdit(s, values, said, msg) {
+    msg.textContent = 'Saving…';
+    return A().apiPost({ action: 'sponsorEdit', row: s.row, company: s.company, values: values }).then(function (res) {
+      if (!res || !res.ok) { msg.textContent = (res && res.error) || 'That did not save.'; return false; }
+      S.ppLast = '<span class="sp-done">✓ ' + A().esc(said) + '</span>';
+      return true;
+    }).catch(function () { msg.textContent = 'Could not reach the backend. Nothing was saved. Try again.'; return false; });
+  }
+  function ppArm(btn, label) {
+    if (btn.dataset.armed) return true;
+    btn.dataset.armed = '1'; btn.dataset.was = btn.textContent; btn.textContent = label;
+    setTimeout(function () { if (btn.isConnected && btn.dataset.armed && !btn.disabled) { delete btn.dataset.armed; btn.textContent = btn.dataset.was; } }, 6000);
+    return false;
+  }
+  function ppAct(btn) {
+    var k = btn.dataset.pp, li = btn.closest('.or-item'), t = mainTab();
+    var s = li ? sponsorAt(li.dataset.row) : null, msg = li ? li.querySelector('.rc-msg') : $('#spPipe .pp-msg');
+    var con = colOf(t, /^contacted/);
+    S.ppLast = '';
+    if (k === 'first' || k === 'follow') { setOrSub(k); return; }
+    if (k === 'receipts') { goSub('receipts'); return; }
+    if (k === 'card') { if (s) open(s.row); return; }
+    if (k === 'yes') {
+      // Signed up by email or the mailed sheet: pick their level on their card.
+      if (!s) return;
+      S.bc = { row: s.row, open: true, lv: '', amt: '', pay: '', ref: '' };
+      open(s.row);
+      return;
+    }
+    if (k === 'allgone') {
+      var list = ppAll().filter(function (it) { return it.k === 'noreply' && it.cls === 'you'; });
+      if (!list.length || con < 0) return;
+      if (!ppArm(btn, 'Tap again to mark ' + list.length + ' didn’t respond')) return;
+      btn.disabled = true;
+      var v = {}; v[t.headers[con]] = DIDNT_RESPOND;
+      var n = 0, step = function (i) {
+        if (i >= list.length) { S.ppLast = '<span class="sp-done">✓ Marked ' + n + ' didn’t respond. No more emails go to them this year.</span>'; load().then(renderPipe); return; }
+        msg.textContent = 'Saving ' + (i + 1) + ' of ' + list.length + '…';
+        A().apiPost({ action: 'sponsorEdit', row: list[i].s.row, company: list[i].s.company, values: v }).then(function (r) { if (r && r.ok) n++; step(i + 1); })
+          .catch(function () { step(i + 1); });
+      };
+      step(0);
+      return;
+    }
+    if (!s) return;
+    if (k === 'no' || k === 'gone' || k === 'undo') {
+      if (con < 0) { msg.textContent = 'The sheet has no Contacted? column.'; return; }
+      var to = k === 'no' ? 'Not sponsoring' : k === 'gone' ? DIDNT_RESPOND : 'Yes';
+      if (k === 'no' && !ppArm(btn, 'Tap again: ' + shownName(s.company) + ' said no')) return;
+      var vals = {}; vals[t.headers[con]] = to;
+      btn.disabled = true;
+      ppEdit(s, vals, k === 'no' ? shownName(s.company) + ' said no. A thank-you is ready in Said no.'
+        : k === 'gone' ? shownName(s.company) + ' marked didn’t respond.' : shownName(s.company) + ' is back to waiting on a reply.', msg)
+        .then(function (ok) { if (ok) load().then(renderPipe); else btn.disabled = false; });
+      return;
+    }
+    if (k === 'thanks') {
+      var c = { to: s.email.split(/[,;\s]+/).filter(function (x) { return /@/.test(x); })[0], subject: 'Thank you from Lunenburg Youth Baseball & Softball', text: ppThankText(s) };
+      var win = gmailWindow();
+      S.ppOpen = S.ppOpen || {}; S.ppOpen[s.row] = c;
+      var went = gmailGo(win, c);
+      S.ppLast = A().esc((went ? 'Opened a thank-you to ' + c.to + ' in your Gmail.' : 'Your browser blocked the new tab. Tap Open it again.') + ' Press Send there, then tap I sent it.');
+      renderPipe();
+      return;
+    }
+    if (k === 'thanked') {
+      var lf = colOf(t, /^last follow/);
+      if (lf < 0) { msg.textContent = 'The sheet has no Last follow-up column.'; return; }
+      var tv = {}; tv[t.headers[lf]] = todayDay() + ' ' + PP_THANKS;
+      btn.disabled = true;
+      ppEdit(s, tv, 'Thank-you to ' + shownName(s.company) + ' noted.', msg).then(function (ok) {
+        if (ok) { delete S.ppOpen[s.row]; load().then(renderPipe); } else btn.disabled = false;
+      });
+    }
   }
 
   // ---------- follow-ups ----------
@@ -3397,13 +3664,14 @@
   // Receipts, Follow-ups, Add sponsor and Record payment sit in the top bar
   // next to Sponsors. Each shows only its own box, opened; Sponsors shows the
   // list without them. A tab shows only when its box can be used.
-  var SP_BOX = { receipts: '#spReceipts', followups: '#spNudges', ortabs: '#spOrTabs', payrem: '#spPayRem', fu: '#spFollowups', outreach: '#spOutreach', welcome: '#spWelcome', add: '#spAddBox', pay: '#spPayBox' };
+  var SP_BOX = { receipts: '#spReceipts', followups: '#spNudges', ortabs: '#spOrTabs', pipe: '#spPipe', payrem: '#spPayRem', fu: '#spFollowups', outreach: '#spOutreach', welcome: '#spWelcome', add: '#spAddBox', pay: '#spPayBox' };
   // The tabs and the jobs on each (Nate, Nov 22: far fewer tabs). Teams is
   // the sponsor list again, opening each one on where it goes.
-  var SP_TAB = { receipts: ['receipts'], outreach: ['ortabs', 'outreach', 'payrem', 'fu'], more: ['followups', 'welcome', 'add', 'pay'], teams: [] };
-  // Outreach has two tabs of its own (Nate, Nov 30): First emails, and
-  // Follow-ups, which holds payment reminders and the no-reply follow-ups.
-  var OR_SUB = { first: ['outreach'], follow: ['payrem', 'fu'] };
+  var SP_TAB = { receipts: ['receipts'], outreach: ['ortabs', 'pipe', 'outreach', 'payrem', 'fu'], more: ['followups', 'welcome', 'add', 'pay'], teams: [] };
+  // Outreach has tabs of its own (Nate, Nov 30): Steps, every sponsor's step
+  // and next move; First emails; and Follow-ups, which holds payment
+  // reminders and the no-reply follow-ups.
+  var OR_SUB = { steps: ['pipe'], first: ['outreach'], follow: ['payrem', 'fu'] };
   var TAB_OF = { followups: 'more', welcome: 'more', add: 'more', pay: 'more' };
   function applyMode() {
     var view = $('#view-sponsors'), tab = SP_TAB[S.mode] ? S.mode : '', jobs = SP_TAB[tab] || [];
@@ -3431,7 +3699,7 @@
     c.receipts = S.receipts && S.receipts.items ? S.receipts.items.filter(function (i) {
       var st = stepsOf(sponsorAt(i.row), i); return !st.receipt.done || !st.packet.done;
     }).length : 0;
-    var oc = orCounts(); c.outreach = oc.first + oc.follow;
+    var oc = orCounts(); c.outreach = oc.steps + oc.first + oc.follow;
     var nd = S.nudges && S.nudges.current && S.nudges.started ? S.nudges.items.filter(function (i) { return i.status === 'ready'; }).length : 0;
     c.more = nd + (S.welcome ? S.welcome.items.filter(function (i) { return !i.had; }).length : 0);
     c.banners = S.toOrder || 0;
