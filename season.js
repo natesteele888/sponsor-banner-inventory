@@ -180,10 +180,16 @@
     if (!box) return;
     var esc = A().esc, all = (A().banners() || []).slice();
     if (!all.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    // The whole name has to line up, not just its start, so two groups that
+    // both begin with the town's name don't count as one.
+    var bare = function (n) { return nameKey(String(n || '').replace(/\([^)]*\)/g, ' ')); };
     var inFor = function (b) {
-      var k = nameKey(b.sponsorName).slice(0, 8);
+      var k = bare(b.sponsorName);
       return S.rows.some(function (r) {
-        return !isExtra(r) && (String(r.assignedBannerId) === String(b.id) || (k.length >= 4 && nameKey(r.company).indexOf(k) === 0));
+        if (isExtra(r) || isMatchNeeded(r)) return false;
+        if (String(r.assignedBannerId) === String(b.id)) return true;
+        var c = bare(r.company);
+        return !!k && !!c && (k === c || (Math.min(k.length, c.length) >= 6 && (k.indexOf(c) === 0 || c.indexOf(k) === 0)));
       });
     };
     all.sort(function (a, b) {
