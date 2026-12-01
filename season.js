@@ -199,7 +199,7 @@
     var bad = all.filter(function (b) { return !reusable(b); }).length;
     box.classList.remove('hidden');
     box.innerHTML = '<details' + (S.stockOpen ? ' open' : '') + '><summary><h3>Banners in stock: ' + all.length + '</h3></summary>' +
-      '<p class="hint">' + (all.length - bad) + ' good to use again' + (bad ? ', ' + bad + ' need a new one if they come back' : '') + '.</p>' +
+      '<p class="hint">' + (all.length - bad) + ' good to use again' + (bad ? ', ' + bad + (bad === 1 ? ' needs' : ' need') + ' a new one if they come back' : '') + '.</p>' +
       '<ul class="so-list">' + all.map(function (b) {
         var ok = reusable(b), back = inFor(b);
         return '<li class="st-item"><b>' + esc(b.sponsorName) + '</b>' +
