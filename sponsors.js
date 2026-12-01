@@ -407,7 +407,8 @@
     S.lcAsked = true;
     A().apiPost({ action: 'sponsorLastContact', fresh: !!fresh }).then(function (res) {
       if (res && res.ok) { S.lc = res; render(); }
-      else if (res && /script owner/i.test(String(res.error || ''))) S.lc = { items: [], notOwner: true };
+      // Someone else signed in, or a backend without this yet: no line, no asking again.
+      else if (res && res.ok === false) { S.lc = { items: [], notOwner: true }; render(); }
       else S.lcAsked = false;
     }).catch(function () { S.lcAsked = false; });
   }
