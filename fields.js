@@ -186,7 +186,7 @@
       '<p class="hint">This season’s sponsors whose level comes with a banner.</p><ul class="flist loose">' + loose.map(function (o) {
         return '<li class="frow static"><span class="fname">' + esc(o.name) + '</span>' +
           (o.b ? '<button type="button" class="btn small" data-place="' + esc(o.b.id) + '">Place here</button>'
-            : '<span class="fstate">New banner to order</span>') + '</li>';
+            : '<span class="fstate">' + (o.order ? 'New banner to order' : 'No banner in stock yet') + '</span>') + '</li>';
       }).join('') + '</ul>' : '<p class="hint">Every banner sponsor this season has a spot.</p>';
     $('#fieldPrint').disabled = !list.length;
     $('#fieldPrintTitle').textContent = label(f) + ': banners';
@@ -210,7 +210,7 @@
         var k = key(x.sponsorName), lo = Math.min(k.length, c.length), hi = Math.max(k.length, c.length);
         return !!k && !!c && (k === c || (lo >= 6 && lo / hi >= 0.6 && (k.indexOf(c) === 0 || c.indexOf(k) === 0)));
       }) || null;
-      return { name: r.company, b: b };
+      return { name: r.company, b: b, order: /order/i.test(String(r.bannerStatus || '')) };
     }).filter(function (o) {
       var id = o.b ? 'b' + o.b.id : 'n' + key(o.name);
       if (seen[id]) return false;
