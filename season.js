@@ -158,7 +158,9 @@
       '<p class="hint">' + [ready ? ready + ' ready to order' : '', design ? design + ' need a design first' : '',
         open ? open + ' waiting on their info packet' : ''].filter(Boolean).join(', ') + '.</p>' +
       '<ul class="so-list">' + list.map(function (r) {
-        return '<li><button type="button" class="so-item" data-key="' + esc(r.key) + '">' +
+        // A banner they asked to reuse shows the one in stock; a new one has nothing to show yet.
+        var stock = /reuse|last season|same banner/i.test(String(r.bannerChoice || '')) ? suggestions(r).filter(reusable)[0] : null;
+        return '<li class="so-li">' + thumb(stock, stock ? '' : 'New banner, no picture yet') + '<button type="button" class="so-item" data-key="' + esc(r.key) + '">' +
           '<b>' + esc(r.company) + '</b>' + (o.each ? '<span class="so-cost">' + money(o.each) + '</span>' : '') +
           '<span class="so-why' + (isReady(r) ? ' ok' : '') + '">' + esc(why(r)) + '</span>' +
           (r.bannerChoice && !isExtra(r) ? '<span class="so-said">They asked: ' + esc(String(r.bannerChoice).slice(0, 80)) + '</span>' : '') +
@@ -168,6 +170,39 @@
         : '<p class="hint">Set the per-banner price in the backend settings to see the cost.</p>') +
       '<p class="hint">Pricing only. Nothing is ordered from here.</p>';
     $$('#seasonOrder .so-item').forEach(function (b) { b.addEventListener('click', function () { open(b.dataset.key); }); });
+    wireThumbs('#seasonOrder');
+  }
+
+  // A banner's picture, the same one Banner Stock shows. Tap it to see it big.
+  function thumb(b, none) {
+    var esc = A().esc;
+    if (!b || !b.driveFileId) return '<span class="so-thumb none" title="' + esc(none || 'No picture on file') + '"><span>' + esc(none ? 'No picture yet' : 'No picture') + '</span></span>';
+    return '<button type="button" class="so-thumb" data-big="' + esc(b.driveFileId) + '" aria-label="See the ' + esc(b.sponsorName || '') + ' banner bigger">' +
+      '<span class="thumb-placeholder" data-thumb="' + esc(b.driveFileId) + '"></span></button>';
+  }
+  function wireThumbs(root) {
+    $$(root + ' .so-thumb[data-big]').forEach(function (t) {
+      t.addEventListener('click', function (e) { e.stopPropagation(); bigBanner(t.dataset.big, t.getAttribute('aria-label')); });
+    });
+    A().loadThumbs();
+  }
+  function bigBanner(id, label) {
+    var old = $('#soBig');
+    if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'soBig'; box.className = 'so-big'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', label || 'Banner');
+    box.innerHTML = '<button type="button" class="so-big-x" aria-label="Close">✕</button><p class="hint">Loading the banner…</p>';
+    var shut = function () { box.remove(); document.removeEventListener('keydown', key); };
+    var key = function (e) { if (e.key === 'Escape') shut(); };
+    box.addEventListener('click', shut);
+    document.addEventListener('keydown', key);
+    document.body.appendChild(box);
+    A().image(id, 'full').then(function (uri) {
+      if (!box.isConnected) return;
+      if (!uri) { box.querySelector('.hint').textContent = 'That picture didn’t load. Tap to close.'; return; }
+      var img = document.createElement('img'); img.src = uri; img.alt = label || '';
+      box.querySelector('.hint').replaceWith(img);
+    });
   }
 
   // A banner on file is good to use again unless its condition says it's worn
@@ -202,13 +237,14 @@
       '<p class="hint">' + (all.length - bad) + ' good to use again' + (bad ? ', ' + bad + (bad === 1 ? ' needs' : ' need') + ' a new one if they come back' : '') + '.</p>' +
       '<ul class="so-list">' + all.map(function (b) {
         var ok = reusable(b), back = inFor(b);
-        return '<li class="st-item"><b>' + esc(b.sponsorName) + '</b>' +
+        return '<li class="st-item">' + thumb(b) + '<b>' + esc(b.sponsorName) + '</b>' +
           '<span class="st-ok' + (ok ? ' ok' : ' no') + '">' + (ok ? '\ud83d\udc4d Reuse: yes' : 'Reuse: no') + '</span>' +
           '<span class="so-said">' + esc([b.condition || 'Condition not noted', back ? 'In for 2027' : '', b.hung ? 'Hung' : ''].filter(Boolean).join(' \u00b7 ')) +
           (ok ? '' : '. Needs a new banner if they sponsor again.') + '</span></li>';
       }).join('') + '</ul></details>';
     var d = box.querySelector('details');
-    d.addEventListener('toggle', function () { S.stockOpen = d.open; });
+    d.addEventListener('toggle', function () { S.stockOpen = d.open; if (d.open) A().loadThumbs(); });
+    wireThumbs('#seasonStock');
   }
 
   function stat(n, label, show) {
@@ -447,6 +483,9 @@
     },
     // Opened from a count: show just those.
     filter: function (f) { S.filter = f; var sel = $('#seasonFilter'); if (sel) sel.value = f; if (S.loaded) render(); },
+    // For the Fields tab: this season's sponsors whose level comes with a banner.
+    rows: function () { return S.loaded ? S.rows.filter(function (r) { return !isExtra(r) && !isMatchNeeded(r); }) : null; },
+    load: function () { return S.loaded ? Promise.resolve() : (load() || Promise.resolve()); },
     reset: function () { S.rows = []; S.loaded = false; $('#seasonList').innerHTML = ''; $('#seasonSummary').innerHTML = ''; }
   };
 

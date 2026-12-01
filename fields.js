@@ -23,19 +23,19 @@
 
   // kind: 'baseball' (bigger diamond and fence) or 'softball'.
   var FIELDS = [
-    { id: 'marshall-baseball', name: 'Marshall Park', sub: 'Baseball field', kind: 'baseball',
+    { id: 'marshall-baseball', name: 'Powell Field', sub: 'Marshall Park', kind: 'baseball',
       extras: [{ type: 'pressbox' }, { type: 'snack', side: 'right' }] },
     { id: 'marshall-softball', name: 'Marshall Park', sub: 'Upper softball field', kind: 'softball',
       extras: [{ type: 'pressbox', big: true }] },
-    { id: 'powell', name: 'Powell Field', sub: '', kind: 'baseball', extras: [] },
+    { id: 'powell', name: 'Fitzgerald Field Baseball', sub: '', kind: 'baseball', extras: [] },
     { id: 'mcnally', name: 'McNally Park', sub: '', kind: 'baseball', extras: [] },
-    { id: 'fitzgerald', name: 'Fitzgerald Field', sub: '', kind: 'baseball', extras: [] }
+    { id: 'fitzgerald', name: 'Fitzgerald Field Softball', sub: '', kind: 'baseball', extras: [] }
   ];
 
   var SPOT_RE = /^spot:([a-z0-9-]{1,40})@(\d{1,3}(?:\.\d+)?),(\d{1,3}(?:\.\d+)?)$/;
 
   function byId(id) { return FIELDS.find(function (f) { return f.id === id; }) || null; }
-  function label(f) { return f ? f.name + (f.sub ? ' · ' + f.sub : '') : ''; }
+  function label(f) { return f ? f.name + (f.sub ? ' (' + f.sub + ')' : '') : ''; }
   function clamp(n) { return Math.max(0, Math.min(100, Math.round(n * 10) / 10)); }
 
   // locationLabel -> {field, x, y}, or null if it isn't a spot on a known field.
@@ -178,18 +178,45 @@
         '<span class="fstate">' + (o.b.hung ? 'Hung' : 'Not hung yet') + '</span></button></li>';
     }).join('') : '';
 
-    var loose = A().banners().filter(function (b) { return !parse(b.locationLabel); })
-      .sort(function (a, b) { return String(a.sponsorName || '').localeCompare(String(b.sponsorName || '')); });
+    var loose = looseThisSeason();
     $('#fieldEmpty').textContent = list.length ? '' :
       'No banners placed on this field yet. Tap Place next to a banner below, then tap the drawing.';
-    $('#fieldLoose').innerHTML = loose.length ?
-      '<h3 class="ss-h">Not placed yet (' + loose.length + ')</h3><ul class="flist loose">' + loose.map(function (b) {
-        return '<li class="frow static"><span class="fname">' + esc(b.sponsorName || '(unnamed)') + '</span>' +
-          '<button type="button" class="btn small" data-place="' + esc(b.id) + '">Place here</button></li>';
-      }).join('') + '</ul>' : '';
+    $('#fieldLoose').innerHTML = loose === null ? '<p class="hint">Loading this season’s banner sponsors…</p>' : loose.length ?
+      '<h3 class="ss-h">Not placed yet (' + loose.length + ')</h3>' +
+      '<p class="hint">This season’s sponsors whose level comes with a banner.</p><ul class="flist loose">' + loose.map(function (o) {
+        return '<li class="frow static"><span class="fname">' + esc(o.name) + '</span>' +
+          (o.b ? '<button type="button" class="btn small" data-place="' + esc(o.b.id) + '">Place here</button>'
+            : '<span class="fstate">' + (o.order ? 'New banner to order' : 'No banner in stock yet') + '</span>') + '</li>';
+      }).join('') + '</ul>' : '<p class="hint">Every banner sponsor this season has a spot.</p>';
     $('#fieldPrint').disabled = !list.length;
     $('#fieldPrintTitle').textContent = label(f) + ': banners';
     renderCard();
+  }
+
+  // Not placed yet: only this season's sponsors whose level comes with a
+  // banner, not the whole stock (Nate, Dec 1). Each with its banner from
+  // stock, or none when theirs is still to be ordered. null while loading.
+  function key(n) { return String(n || '').replace(/\([^)]*\)/g, ' ').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ''); }
+  function looseThisSeason() {
+    var rows = window.Season && window.Season.rows ? window.Season.rows() : [];
+    if (rows === null) {
+      if (!S.seasonAsked && window.Season.load) { S.seasonAsked = true; window.Season.load().then(function () { render(); }); }
+      return null;
+    }
+    var all = A().banners(), seen = {};
+    return rows.map(function (r) {
+      var c = key(r.company);
+      var b = all.find(function (x) { return String(r.assignedBannerId) === String(x.id); }) || all.find(function (x) {
+        var k = key(x.sponsorName), lo = Math.min(k.length, c.length), hi = Math.max(k.length, c.length);
+        return !!k && !!c && (k === c || (lo >= 6 && lo / hi >= 0.6 && (k.indexOf(c) === 0 || c.indexOf(k) === 0)));
+      }) || null;
+      return { name: r.company, b: b, order: /order/i.test(String(r.bannerStatus || '')) };
+    }).filter(function (o) {
+      var id = o.b ? 'b' + o.b.id : 'n' + key(o.name);
+      if (seen[id]) return false;
+      seen[id] = 1;
+      return !o.b || !parse(o.b.locationLabel);
+    }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   }
 
   function renderCard() {
