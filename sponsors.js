@@ -2583,6 +2583,10 @@
   }
 
   function orKey(i) { return i.row + '|' + i.company; }
+  // The name as it reads in the lists: the sheet's note in brackets, like a
+  // town, is left off (Nate, Nov 30), the same as the emails already do. The
+  // sheet keeps its name, since the app matches rows and its send log by it.
+  function shownName(n) { var b = String(n || '').replace(/\s*\([^)]*\)/g, ' ').replace(/\s{2,}/g, ' ').trim(); return b || String(n || ''); }
   // Not contacted, has an email, nothing holding it, not sent: ready to go.
   var OR_READY = '__ready';
   function orReady(i) { return i.status === 'Not contacted' && !!i.email && !i.hold.length && !i.sent && !i.review; }
@@ -2624,8 +2628,8 @@
     if (!i.sent) tuck.push(i.review ? '<button class="linkish" type="button" data-or="unreview">Back to outreach</button>'
                                     : '<button class="linkish" type="button" data-or="review">Set aside for review</button>');
     return '<li class="or-item" data-k="' + esc(k) + '"><div class="or-row">' +
-      (oneByOne ? '' : can ? '<input type="checkbox" aria-label="Send to ' + esc(i.company) + '"' + (on ? ' checked' : '') + '>' : '') +
-      '<div class="or-main"><b>' + esc(i.company) + '</b>' +
+      (oneByOne ? '' : can ? '<input type="checkbox" aria-label="Send to ' + esc(shownName(i.company)) + '"' + (on ? ' checked' : '') + '>' : '') +
+      '<div class="or-main"><b>' + esc(shownName(i.company)) + '</b>' +
       '<div class="or-to">' + (i.email ? 'To ' + esc(i.email) : 'No email') + ' · Hi ' + esc(i.greet) + ',' + (i.past === 'last' ? ' · sponsored last season' : i.past ? ' · past sponsor' : '') + (i.owner ? ' · ' + esc(i.owner) : '') + '</div>' +
       (i.sent ? '<p class="or-flag">Emailed ' + esc(fmtDay(i.sent.at)) + '.</p>' : '') +
       (g === 'review' ? '' : i.hold.map(function (t) { return '<p class="or-flag hold">' + esc(t) + '</p>'; }).join('')) +
@@ -2794,7 +2798,7 @@
         if (!r.ok || !r.open) { if (aw) aw.close(); btn.disabled = false; delete btn.dataset.armed; btn.textContent = btn.dataset.was; msg.textContent = r.error || 'That did not go through. Nothing was sent.'; return; }
         S.orOpen = S.orOpen || {}; S.orOpen[ak] = { allow: true, open: r.open };
         var went = sendWindowGo(aw, r.open);
-        S.orLast = esc(went ? 'Sending ' + ai.company + ' from your Gmail in the new tab. Tap Back to the app there when it says Sent.'
+        S.orLast = esc(went ? 'Sending ' + shownName(ai.company) + ' from your Gmail in the new tab. Tap Back to the app there when it says Sent.'
                             : 'Your browser blocked the new tab. Allow pop-ups for this site and tap Send again.');
         if (!went) delete S.orOpen[ak];
         renderOutreach();
@@ -2812,7 +2816,7 @@
           if (!r.ok) { if (win) win.close(); btn.disabled = false; msg.textContent = r.error || 'Could not fill in the email.'; return; }
           S.orOpen[ok2] = r;
           var went = gmailGo(win, r);
-          S.orLast = esc((went ? 'Opened ' + oi.company + ' in your Gmail.' : 'Tap Open in Gmail again for ' + oi.company + '.') + ' Press Send there, then tap I sent it.');
+          S.orLast = esc((went ? 'Opened ' + shownName(oi.company) + ' in your Gmail.' : 'Tap Open in Gmail again for ' + shownName(oi.company) + '.') + ' Press Send there, then tap I sent it.');
           renderOutreach();
         }).catch(function () { if (win) win.close(); btn.disabled = false; msg.textContent = 'Could not reach the backend. Try again.'; });
         return;
@@ -2833,7 +2837,7 @@
       if (!btn.dataset.armed) {
         btn.dataset.armed = '1';
         btn.textContent = 'Tap again to send ' + list.length + ' email' + (list.length === 1 ? '' : 's') + ', one per business';
-        msg.textContent = 'From ' + sd.label + ' to: ' + list.map(function (i) { return i.company; }).join(', ') + '.';
+        msg.textContent = 'From ' + sd.label + ' to: ' + list.map(function (i) { return shownName(i.company); }).join(', ') + '.';
         setTimeout(function () { if (btn.isConnected && !btn.disabled && btn.dataset.armed) { orFoot(); msg.textContent = ''; } }, 8000);
         return;
       }
@@ -2959,8 +2963,8 @@
     var F = S.fu, esc = A().esc, ready = fuReady(i), on = ready && !!F.picked[fuKey(i)];
     var which = i.n === 0 ? 'First follow-up' : 'Last follow-up';
     return '<li class="or-item" data-k="' + esc(fuKey(i)) + '"><div class="or-row">' +
-      (ready ? '<input type="checkbox" aria-label="Follow up with ' + esc(i.company) + '"' + (on ? ' checked' : '') + '>' : '') +
-      '<div class="or-main"><b>' + esc(i.company) + '</b>' +
+      (ready ? '<input type="checkbox" aria-label="Follow up with ' + esc(shownName(i.company)) + '"' + (on ? ' checked' : '') + '>' : '') +
+      '<div class="or-main"><b>' + esc(shownName(i.company)) + '</b>' +
       '<div class="or-to">To ' + esc(i.email) + ' · Hi ' + esc(i.greet) + ',' + (i.owner ? ' · ' + esc(i.owner) : '') + '</div>' +
       '<p class="hint">' + (i.first ? 'First email ' + esc(fmtDay(i.first)) : 'No first email found') +
         (i.last ? ' · follow-up ' + i.n + ' on ' + esc(fmtDay(i.last)) : '') +
@@ -3064,7 +3068,7 @@
       if (!btn.dataset.armed) {
         btn.dataset.armed = '1';
         btn.textContent = 'Tap again to send ' + list.length + ' follow-up' + (list.length === 1 ? '' : 's') + ', one per business';
-        msg.textContent = 'To: ' + list.map(function (i) { return i.company; }).join(', ') + '.';
+        msg.textContent = 'To: ' + list.map(function (i) { return shownName(i.company); }).join(', ') + '.';
         setTimeout(function () { if (btn.isConnected && !btn.disabled && btn.dataset.armed) { fuFoot(); msg.textContent = ''; } }, 8000);
         return;
       }
