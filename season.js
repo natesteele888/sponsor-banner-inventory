@@ -189,7 +189,8 @@
         if (isExtra(r) || isMatchNeeded(r)) return false;
         if (String(r.assignedBannerId) === String(b.id)) return true;
         var c = bare(r.company);
-        return !!k && !!c && (k === c || (Math.min(k.length, c.length) >= 6 && (k.indexOf(c) === 0 || c.indexOf(k) === 0)));
+        var lo = Math.min(k.length, c.length), hi = Math.max(k.length, c.length);
+        return !!k && !!c && (k === c || (lo >= 6 && lo / hi >= 0.6 && (k.indexOf(c) === 0 || c.indexOf(k) === 0)));
       });
     };
     all.sort(function (a, b) {
