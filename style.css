@@ -925,3 +925,36 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 .pp-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .pp-name { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer; }
 .pp-all { margin: 0 0 6px; }
+
+/* Packet sent (waiting on it): yellow with a dash. Packet back: green with a check. */
+.st-chip.wait { color: var(--gold); background: var(--gold-bg); border-color: var(--gold); }
+.st-line.wait .st-a, .rc-line.wait .rc-a { color: var(--gold); }
+
+/* How a sponsor came in: website, email, mail, in person. */
+.sp-came { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 6px; padding: 2px; vertical-align: -5px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--card, transparent); color: var(--ink2); cursor: pointer; flex: none; }
+span.sp-came { cursor: default; }
+.sp-came svg { width: 100%; height: 100%; display: block; }
+.sp-came-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; cursor: default; }
+.sp-came-pick .btn { display: inline-flex; align-items: center; gap: 5px; }
+.sp-came-pick .btn svg { width: 16px; height: 16px; }
+.sp-came-pick .btn.on { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+.sp-came-pick .rc-msg:empty { display: none; }
+.pp-head { display: flex; align-items: center; }
+
+/* The last email with a signed-up sponsor. */
+.sp-lc { font-size: 13px; margin-top: 4px; color: var(--ink2); overflow-wrap: anywhere; }
+.sp-lc b { font-weight: 600; color: var(--ink); margin-right: 4px; }
+.sp-lc.received b { color: var(--green); }
+.sp-lc.none b, .sp-lc.none { color: var(--gold); font-weight: 600; }
+.sp-lc.dim { color: var(--ink3); }
+.sp-lc-gist { display: block; }
+.sp-lc-open { font-weight: 600; white-space: nowrap; }
+.sp-card-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sp-card-acts .sp-card-rc { margin-top: 0; }
+.pp-who a { color: inherit; }
+.pp-who.dim { color: var(--ink3); }
+.pp-said { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--green); background: var(--green-bg); font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.pp-said .sp-lc-open { display: block; margin-top: 4px; }
+.pp-sec summary .pp-n { font-weight: 600; color: var(--ink3); }
+.pp-todo { display: block; font-size: 12.5px; font-weight: 600; color: var(--gold); margin: 1px 0 0 18px; }

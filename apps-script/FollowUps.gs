@@ -73,13 +73,35 @@ function gmailHeader_(id, names) {
   return out;
 }
 
+// One message's headers, its preview text and its conversation.
+function gmailMeta_(id, names) {
+  var out = { h: {}, snippet: '', thread: '' };
+  try {
+    var m = Gmail.Users.Messages.get('me', id, { format: 'metadata', metadataHeaders: names });
+    ((m.payload && m.payload.headers) || []).forEach(function (h) { out.h[h.name.toLowerCase()] = h.value; });
+    out.snippet = gmailText_(m.snippet || ''); out.thread = m.threadId || '';
+  } catch (e) { console.log('followup meta: ' + e); }
+  return out;
+}
+// Gmail's preview text comes with &#39; and the like; plain words, one line.
+function gmailText_(s) {
+  return String(s || '').replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(Number(n)); })
+    .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ').trim();
+}
+// A link that opens one conversation in the owner's own Gmail.
+function gmailThreadUrl_(thread) {
+  if (!/^[0-9a-f]{8,24}$/i.test(String(thread || ''))) return '';
+  return 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(myEmail_()) + '#all/' + thread;
+}
+
 // The first outreach email to this address from the owner's Gmail, and
 // whether anyone at that business has written back since.
 function followupMail_(email, fresh) {
   email = String(email || '').toLowerCase();
-  var cache = CacheService.getScriptCache(), ck = 'fu2.' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
+  var cache = CacheService.getScriptCache(), ck = 'fu3.' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
   if (!fresh) { var hit = cache.get(ck); if (hit) { try { return JSON.parse(hit); } catch (e) { } } }
-  var out = { first: '', firstId: '', thread: '', replied: '', bounced: false, error: '' };
+  var out = { first: '', firstId: '', thread: '', replied: '', replyText: '', replyThread: '', bounced: false, error: '' };
   var sent = gmailList_('in:sent to:' + email + ' subject:"' + OUTREACH_SUBJECT + '"', 20);
   if (sent === null) { out.error = 'Gmail could not be read.'; return out; }
   if (sent.length) {
@@ -91,9 +113,12 @@ function followupMail_(email, fresh) {
     var from = FOLLOWUP_FREE_MAIL.test(dom) ? email : email + ' OR ' + dom;
     var back = gmailList_('-in:sent -in:chats after:' + after + ' from:(' + from + ')', 10) || [];
     back.some(function (m) {
-      var h = gmailHeader_(m.id, ['Subject', 'Auto-Submitted', 'Precedence', 'X-Autoreply', 'X-Autorespond', 'X-Auto-Response-Suppress', 'List-Unsubscribe', 'List-Id']);
-      if (followupIsAuto_(h)) return false;
+      var g = gmailMeta_(m.id, ['Subject', 'Auto-Submitted', 'Precedence', 'X-Autoreply', 'X-Autorespond', 'X-Auto-Response-Suppress', 'List-Unsubscribe', 'List-Id']);
+      if (followupIsAuto_(g.h)) return false;
       out.replied = dayOf_(new Date(gmailIdTime_(m.id)));
+      // What they said, so it can be answered from the list (Nate, Dec 1).
+      out.replyText = lastContactGist_(g.snippet, g.h.subject, false);
+      out.replyThread = g.thread || m.threadId || '';
       return true;
     });
     var bounce = gmailList_('after:' + after + ' from:(mailer-daemon OR postmaster) "' + email + '"', 1) || [];
@@ -120,7 +145,7 @@ function followupState_(r, log, rev, today, fresh) {
   var email = firstEmail_(r.emailCell), key = companyKey_(r.company);
   var mail = followupMail_(email, fresh), past = (log[key] && log[key].sent) || [];
   var st = { row: r.row, company: r.company, biz: outreachBizName_(r) || r.company, contact: r.contact, email: email, owner: r.owner, greet: outreachGreet_(r),
-             first: mail.first, replied: mail.replied, n: past.length, last: past.length ? past[past.length - 1].at : '',
+             first: mail.first, replied: mail.replied, replyText: mail.replyText, replyLink: gmailThreadUrl_(mail.replyThread), n: past.length, last: past.length ? past[past.length - 1].at : '',
              thread: mail.thread, firstId: mail.firstId, hold: [], due: false, next: '' };
   if (rev[key]) st.hold.push('Set aside for review.');
   if (mail.error) st.hold.push(mail.error);
@@ -199,7 +224,8 @@ function followupList(data) {
   var items = rows.map(function (r) {
     var st = followupState_(r, log, s.review, today, false);
     return { row: st.row, company: st.company, contact: st.contact, email: st.email, owner: st.owner, greet: st.greet,
-             first: st.first, n: st.n, last: st.last, next: st.next, due: st.due, hold: st.hold, replied: st.replied };
+             first: st.first, n: st.n, last: st.last, next: st.next, due: st.due, hold: st.hold, replied: st.replied,
+             replyText: st.replyText, replyLink: st.replyLink };
   });
   return ok({ items: items, owners: owners.sort(), owner: shownOwner, me: sponsorMe_(), linksOk: s.linksOk, batchMax: OUTREACH_BATCH_MAX,
               dayLeft: Math.max(0, FOLLOWUP_DAY_MAX - followupSentToday_(log)), sign: String(s.sign || '').split('\n')[0] });
@@ -266,4 +292,70 @@ function followupSend(data) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- last contact ----------
+// Each signed-up sponsor's newest email with the owner's Gmail, either way:
+// the day, sent or received, and a one-line gist. So the Sponsors tab can say
+// whether anyone has reached out since they said yes (Nate, Dec 1: "did I
+// already reach out to them about it? Like, I don't know."). Read only, the
+// owner's own mail, and only the owner sees it.
+var LAST_CONTACT_TTL = 1800;
+
+// The words of a message, one line: no greeting, no quoted earlier email,
+// and what kind of email it was when the app sent it.
+function lastContactGist_(snippet, subject, mine) {
+  var t = gmailText_(snippet).replace(/\s*On (Mon|Tue|Wed|Thu|Fri|Sat|Sun)[^]*? wrote:[^]*$/i, '')
+    .replace(/^(hi|hello|hey|good (morning|afternoon)|dear)\b[^,!.]{0,40}[,!.]\s*/i, '').trim();
+  var sub = String(subject || '').replace(/^\s*(re|fwd?):\s*/ig, '').trim();
+  var kind = '';
+  if (mine) {
+    if (/donation receipt/i.test(sub)) kind = 'Receipt';
+    else if (/^thank you for (sponsoring|your in.?kind sponsorship of) lunenburg/i.test(sub)) kind = 'Receipt and packet';
+    else if (/^thank you for sponsoring lybs$/i.test(sub)) kind = 'Payment reminder';
+    else if (sub === OUTREACH_SUBJECT) kind = /^\s*re:/i.test(String(subject)) ? 'Follow-up' : 'First email';
+    else if (typeof WELCOME_SUBJECT !== 'undefined' && sub === WELCOME_SUBJECT) kind = 'Welcome email';
+  }
+  if (!t) t = sub;
+  if (t.length > 110) t = t.slice(0, 110).replace(/\s+\S*$/, '') + '…';
+  return kind ? kind + ': ' + t : t;
+}
+
+function lastContactMail_(email, fresh) {
+  email = String(email || '').toLowerCase();
+  var cache = CacheService.getScriptCache(), ck = 'lc1.' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
+  if (!fresh) { var hit = cache.get(ck); if (hit) { try { return JSON.parse(hit); } catch (e) { } } }
+  var dom = email.split('@')[1] || '', who = FOLLOWUP_FREE_MAIL.test(dom) || !dom ? email : email + ' OR ' + dom;
+  var list = gmailList_('{from:(' + who + ') to:(' + who + ') cc:(' + who + ')} -in:chats -in:drafts', 6);
+  if (list === null) return { error: 'Gmail could not be read.' };
+  var me = String(myEmail_() || '').toLowerCase(), out = { at: '', dir: '', gist: '', link: '' };
+  list.some(function (m) {
+    var g = gmailMeta_(m.id, ['From', 'Subject', 'Auto-Submitted', 'Precedence', 'X-Autoreply', 'X-Autorespond', 'X-Auto-Response-Suppress', 'List-Unsubscribe', 'List-Id']);
+    var from = emailsIn_(g.h.from)[0] || '', sent = !!from && from === me;
+    if (!sent && followupIsAuto_(g.h)) return false;
+    out.at = dayOf_(new Date(gmailIdTime_(m.id)));
+    out.dir = sent ? 'sent' : 'received';
+    out.gist = lastContactGist_(g.snippet, g.h.subject, sent);
+    out.link = gmailThreadUrl_(g.thread || m.threadId);
+    return true;
+  });
+  try { cache.put(ck, JSON.stringify(out), LAST_CONTACT_TTL); } catch (e) { }
+  return out;
+}
+
+// data: { fresh }. Every row that said yes or paid, with an email.
+function sponsorLastContact(data) {
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can see this.');
+  if (!outreachIsOwner_()) return fail('This reads the script owner’s Gmail, so only they see it.');
+  var fresh = !!(data && data.fresh), items = [];
+  outreachRows_().forEach(function (r) {
+    var email = firstEmail_(r.emailCell);
+    if (!email) return;
+    if (/^not sponsoring/i.test(r.status) || /hit.?a.?thon prize/i.test(r.status)) return;
+    var yes = /^(paid|signed up)/i.test(r.status) || isYes_(r.paid) || (r.tier && !/^none/i.test(r.tier));
+    if (!yes) return;
+    var m = lastContactMail_(email, fresh);
+    items.push({ row: r.row, company: r.company, at: m.at || '', dir: m.dir || '', gist: m.gist || '', link: m.link || '', error: m.error || '' });
+  });
+  return ok({ items: items, at: new Date().toISOString() });
 }
