@@ -3062,7 +3062,8 @@
     var all = ppAll(), by = {}, shut = ppShut(), owners = [];
     PIPE.forEach(function (p) { by[p.k] = []; });
     all.forEach(function (it) { (by[it.k] || (by[it.k] = [])).push(it); });
-    sponsors().forEach(function (s) { if (s.owner && owners.indexOf(s.owner) < 0) owners.push(s.owner); });
+    sponsors().forEach(function (s) { if (s.owner && !/^(yes|no|y|n|x|true|false)$/i.test(s.owner) && owners.indexOf(s.owner) < 0) owners.push(s.owner); });
+    if (!S.ppBanners && A().whenBannersLoaded) { S.ppBanners = true; A().whenBannersLoaded().then(function () { renderPipe(); }); }
     owners.sort();
     var opt = function (v, label) { return '<option value="' + esc(v) + '"' + (v === (S.ppOwner || '') ? ' selected' : '') + '>' + esc(label) + '</option>'; };
     var money = { yes: 1, paid: 1, pksent: 1, pkback: 1, done: 1 };
@@ -3085,8 +3086,10 @@
     PIPE.forEach(function (p) {
       var rows = by[p.k] || [];
       if (!rows.length) return;
-      rows.sort(money[p.k] ? function (a, b2) { return (b2.s.amount - a.s.amount) || a.s.company.localeCompare(b2.s.company); }
-                           : function (a, b2) { return (a.cls === 'you' ? 0 : 1) - (b2.cls === 'you' ? 0 : 1) || a.s.company.localeCompare(b2.s.company); });
+      // The ones with a move to make first, then the biggest, then A to Z.
+      rows.sort(function (a, b2) {
+        return (a.cls === 'you' ? 0 : 1) - (b2.cls === 'you' ? 0 : 1) || (money[p.k] ? b2.s.amount - a.s.amount : 0) || a.s.company.localeCompare(b2.s.company);
+      });
       var you = rows.filter(function (it) { return it.cls === 'you'; }).length;
       var open = shut[p.k] === undefined ? you > 0 : !shut[p.k];
       html += '<details class="rc-box pp-sec' + (you ? ' pp-you' : '') + '" data-k="' + p.k + '"' + (open ? ' open' : '') + '><summary><b>' + esc(p.t) +
