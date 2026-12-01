@@ -188,6 +188,27 @@
     if (!s.signed) return true;
     return daysSince(s.signed) >= PAY_NUDGE_FIRST_DAYS;
   }
+  function dayPlus(day, n) { var d = new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5); return d.toISOString().slice(0, 10); }
+  // Where a said-yes, not-paid sponsor's reminder stands (Nate, Nov 30: "I
+  // just don't know by looking at it"): ready now, the day it's due, or why
+  // none goes. Matches payNudgeDue exactly.
+  function payNudgeStatus(s) {
+    if (!saidYes(s) || s.paid || s.inKind) return null;
+    if (NO_PAY_NUDGE.test(String(s.notes || ''))) return { state: 'off', text: 'No payment reminders (says so in the notes)' };
+    if (!/@/.test(String(s.email || ''))) return { state: 'off', text: 'No reminder: no email on the sheet' };
+    if (payNudgeDue(s)) return { state: 'ready', text: 'Payment reminder ready to send (Outreach, Follow-ups)' };
+    var next = s.lastFollow && s.lastFollow >= s.signed ? dayPlus(s.lastFollow, PAY_NUDGE_DAYS) : dayPlus(s.signed, PAY_NUDGE_FIRST_DAYS);
+    return { state: 'later', day: next, text: 'Next payment reminder ' + fmtDay(next) };
+  }
+  function cardPayWhen(s) {
+    var st = payNudgeStatus(s);
+    if (!st) return '';
+    var esc = A().esc;
+    var said = s.signed ? 'Said yes ' + fmtDay(s.signed) : 'No sign-up day on the sheet';
+    var last = s.lastFollow && s.lastFollow >= s.signed ? ' · last reminder ' + fmtDay(s.lastFollow) : '';
+    return '<div class="sub sp-pay-when">' + esc(said + last) + '</div>' +
+      '<div class="sp-pay-next ' + st.state + '">' + esc(st.text) + '</div>';
+  }
   // Paid in goods or services (Paid how says "In kind", or with no Paid how
   // column, the notes say "paid in kind"): counted on its own, never as cash.
   var IN_KIND = /\bin.?kind\b/i, PAID_IN_KIND = /\bpaid in.?kind\b/i;
@@ -269,8 +290,10 @@
     { k: 'received', t: 'Packet received', s: 'Received', h: 'All done.' },
     { k: 'sent', t: 'Packet sent', s: 'Sent', h: 'Waiting for them to fill in their packet.' },
     { k: 'paid', t: 'Paid, needs packet', s: 'Paid', h: 'Send the receipt, which carries their packet link.' },
-    { k: 'nudge', t: 'Needs a payment nudge', s: 'Nudge', h: 'Said yes about a week ago (or a week since the last reminder) and not paid. Preview the reminder, then tap Send.' },
-    { k: 'yes', t: 'Said yes, not paid', s: 'Said yes', h: 'Signed up at a level. Mark paid when the money comes in.' },
+    // Payment reminders live in Outreach, Follow-ups (Nate, Nov 30): this tab is
+    // the numbers, reports and the packet flow. Each card here still says when
+    // they said yes and when their reminder is due.
+    { k: 'yes', t: 'Said yes, not paid', s: 'Said yes', h: 'Signed up at a level. Mark paid when the money comes in. Payment reminders are sent from Outreach, Follow-ups.' },
     { k: 'prize', t: 'Hit-a-thon prize', s: 'Prize', h: 'Giving a prize or gift certificate for the Hit-a-thon instead of money. Not counted in the money.', noTile: true },
     { k: 'contacted', t: 'Contacted, waiting on reply', s: 'Contacted', h: 'Reached out to, no answer yet.' }
   ];
@@ -299,12 +322,12 @@
     if (!s) return '';
     if (isIn(s)) {
       var st = stepsOf(s);
-      if (!st.paid.done) return payNudgeDue(s) ? 'nudge' : 'yes';
+      if (!st.paid.done) return 'yes';
       if (packetFor(s)) return 'received';
       return st.packet.done ? 'sent' : 'paid';
     }
     if (isPrize(s)) return 'prize';
-    if (payNudgeDue(s)) return 'nudge';
+    if (payNudgeDue(s)) return 'yes';
     return contactState(s) === 'yes' ? 'contacted' : '';
   }
 
@@ -2101,7 +2124,7 @@
     var shut = S.mode === 'teams' || S.search ? {} : secShut();
     var card = function (s) {
       var logo = logoFor(s);
-      var nudgeHere = S.mode !== 'teams' && canEdit() && payNudgeDue(s);
+      var nudgeHere = false;   // reminders are sent from Outreach, Follow-ups now
       var stg = S.mode === 'teams' || S.search ? '' : stageOf(s);
       return '<li class="banner-card season-card" role="button" tabindex="0" data-row="' + s.row + '"' +
         (stg ? ' data-stage="' + stg + '"' + (shut[stg] ? ' hidden' : '') : '') + '>' +
@@ -2116,6 +2139,7 @@
             : isIn(s) ? stepChips(s) + (upgradeFor(s) ? facts(['Upgrade to ' + upgradeFor(s).to + ' asked, ' + fmtMoney(upgradeLeft(s, upgradeFor(s))) + ' to pay']) : '')
             : cardWho(s) + (s.walkIn ? '<div class="sub sp-walkin">Walk-in only' + (s.address ? ': ' + esc(s.address) : '') + '</div>' : '')) +
           (nudgeHere ? cardPayNudge(s) : '') +
+          (S.mode !== 'teams' ? cardPayWhen(s) : '') +
         '</div>' +
         (isIn(s) || S.mode === 'teams' ? '' : cardBadge(s)) +
         (nudgeHere ? '<div class="sp-card-pane"><div class="rc-preview hidden"></div></div>' : '') +
@@ -2192,6 +2216,7 @@
         ? ' · <a href="' + esc(S.book.sheetUrl) + '" target="_blank" rel="noopener">Open the sheet</a>' : '');
 
     renderOtherTabs();
+    renderPayRem(); applyOrSub();
   }
 
   // The sheet's other tabs (website form log, jerseys, plaques), as they are.
@@ -2503,6 +2528,12 @@
     $('#spOutreach').addEventListener('click', function (e) { var b = e.target.closest('button[data-or]'); if (b) outreachAct(b); });
     $('#spOutreach').addEventListener('change', outreachChange);
     $('#spFollowups').addEventListener('click', function (e) { var b = e.target.closest('button[data-fu]'); if (b) fuAct(b); });
+    $('#spOrTabs').addEventListener('click', function (e) { var b = e.target.closest('button[data-orsub]'); if (b) setOrSub(b.dataset.orsub); });
+    $('#spPayRem').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-pr="preview"]'); if (!b) return;
+      var li = b.closest('.or-item');
+      showPayNudge(rowPreview(li), Number(li.dataset.row), li.querySelector('.rc-msg'));
+    });
     $('#spFollowups').addEventListener('change', fuChange);
     $('#spWelcome').addEventListener('click', function (e) { var b = e.target.closest('button[data-wl]'); if (b) welcomeAct(b); });
     $('#spWelcome').addEventListener('change', function (e) {
@@ -2820,6 +2851,67 @@
         else loadOutreach();
       }).catch(function () { btn.disabled = false; delete btn.dataset.armed; msg.textContent = 'Could not reach the backend. Some may have gone. Refresh before sending again.'; });
     }
+  }
+
+  // ---------- Outreach: First emails / Follow-ups ----------
+  function payRemItems() {
+    if (!S.book || !canEdit()) return [];
+    return sponsors().filter(payNudgeDue).sort(function (a, b) { return (b.amount - a.amount) || a.company.localeCompare(b.company); });
+  }
+  function orCounts() {
+    return {
+      first: S.outreach ? S.outreach.items.filter(orReady).length : 0,
+      follow: payRemItems().length + (S.fu ? S.fu.items.filter(fuReady).length : 0)
+    };
+  }
+  function orSub() {
+    if (S.orSub) return S.orSub;
+    try { var v = localStorage.getItem('lybsOrSub'); if (OR_SUB[v]) return v; } catch (e) { }
+    return 'first';
+  }
+  function applyOrSub() {
+    var on = S.mode === 'outreach', sub = orSub();
+    Object.keys(OR_SUB).forEach(function (k) {
+      OR_SUB[k].forEach(function (job) { var b = $(SP_BOX[job]); if (b) b.classList.toggle('sp-subhide', on && k !== sub); });
+    });
+    renderOrTabs();
+  }
+  function setOrSub(k) {
+    if (!OR_SUB[k]) return;
+    S.orSub = k;
+    try { localStorage.setItem('lybsOrSub', k); } catch (e) { }
+    applyMode();
+  }
+  function renderOrTabs() {
+    var box = $('#spOrTabs'); if (!box) return;
+    if (!canEdit()) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    var n = orCounts(), sub = orSub();
+    var btn = function (k, label, c) {
+      return '<button type="button" role="tab" class="sp-subtab' + (k === sub ? ' on' : '') + '" data-orsub="' + k + '" aria-selected="' + (k === sub) + '">' +
+        label + (c ? '<span class="tab-badge">' + (c > 99 ? '99+' : c) + '</span>' : '') + '</button>';
+    };
+    box.innerHTML = btn('first', 'First emails', n.first) + btn('follow', 'Follow-ups', n.follow);
+  }
+  function renderPayRem() {
+    var box = $('#spPayRem'), esc = A().esc;
+    if (!box) return;
+    if (!S.book || !canEdit()) { box.classList.add('hidden'); return; }
+    var items = payRemItems();
+    box.classList.remove('hidden');
+    box.innerHTML = '<h3>Payment reminders · ' + items.length + ' due</h3>' +
+      '<p class="hint">Said yes about a week ago (or a week since the last reminder) and not paid yet. Preview the reminder, then tap Send. Nothing goes out until you do.</p>' +
+      (items.length ? '<ul class="or-list">' + items.map(function (s) {
+        var from = payNudgeFrom(s);
+        return '<li class="or-item rc-item" data-row="' + s.row + '"><div class="or-row"><div class="or-main"><b>' + esc(s.company) + '</b>' +
+          '<div class="or-to">' + esc([s.tier, s.amount ? fmtMoney(s.amount) : ''].filter(Boolean).join(' · ')) + (s.email ? ' · To ' + esc(s.email) : '') + '</div>' +
+          '<p class="hint">' + esc(s.signed ? 'Said yes ' + fmtDay(s.signed) : 'No sign-up day on the sheet') +
+            esc(s.lastFollow && s.lastFollow >= s.signed ? ' · last reminder ' + fmtDay(s.lastFollow) : '') + '</p>' +
+          '<div class="rc-msg" role="status"></div></div>' +
+          '<button class="btn small" type="button" data-pr="preview">Preview</button></div>' +
+          '<div class="rc-preview hidden"></div></li>';
+      }).join('') + '</ul>' : '<p class="hint">No payment reminders are due right now.</p>');
+    renderOrTabs();
   }
 
   // ---------- follow-ups ----------
@@ -3301,10 +3393,13 @@
   // Receipts, Follow-ups, Add sponsor and Record payment sit in the top bar
   // next to Sponsors. Each shows only its own box, opened; Sponsors shows the
   // list without them. A tab shows only when its box can be used.
-  var SP_BOX = { receipts: '#spReceipts', followups: '#spNudges', fu: '#spFollowups', outreach: '#spOutreach', welcome: '#spWelcome', add: '#spAddBox', pay: '#spPayBox' };
+  var SP_BOX = { receipts: '#spReceipts', followups: '#spNudges', ortabs: '#spOrTabs', payrem: '#spPayRem', fu: '#spFollowups', outreach: '#spOutreach', welcome: '#spWelcome', add: '#spAddBox', pay: '#spPayBox' };
   // The tabs and the jobs on each (Nate, Nov 22: far fewer tabs). Teams is
   // the sponsor list again, opening each one on where it goes.
-  var SP_TAB = { receipts: ['receipts'], outreach: ['fu', 'outreach'], more: ['followups', 'welcome', 'add', 'pay'], teams: [] };
+  var SP_TAB = { receipts: ['receipts'], outreach: ['ortabs', 'outreach', 'payrem', 'fu'], more: ['followups', 'welcome', 'add', 'pay'], teams: [] };
+  // Outreach has two tabs of its own (Nate, Nov 30): First emails, and
+  // Follow-ups, which holds payment reminders and the no-reply follow-ups.
+  var OR_SUB = { first: ['outreach'], follow: ['payrem', 'fu'] };
   var TAB_OF = { followups: 'more', welcome: 'more', add: 'more', pay: 'more' };
   function applyMode() {
     var view = $('#view-sponsors'), tab = SP_TAB[S.mode] ? S.mode : '', jobs = SP_TAB[tab] || [];
@@ -3321,7 +3416,8 @@
         if (S.focusJob === k) { S.focusJob = ''; setTimeout(function () { if (box.scrollIntoView) box.scrollIntoView({ block: 'start' }); }, 30); }
       }
     });
-    var shown = jobs.some(function (k) { var b = $(SP_BOX[k]); return b && !b.classList.contains('hidden'); });
+    applyOrSub();
+    var shown = jobs.some(function (k) { var b = $(SP_BOX[k]); return b && k !== 'ortabs' && !b.classList.contains('hidden') && !b.classList.contains('sp-subhide'); });
     $('#spModeEmpty').classList.toggle('hidden', !jobs.length || shown);
     syncSpTabs();
   }
@@ -3331,7 +3427,7 @@
     c.receipts = S.receipts && S.receipts.items ? S.receipts.items.filter(function (i) {
       var st = stepsOf(sponsorAt(i.row), i); return !st.receipt.done || !st.packet.done;
     }).length : 0;
-    c.outreach = (S.outreach ? S.outreach.items.filter(orReady).length : 0) + (S.fu ? S.fu.items.filter(fuReady).length : 0);
+    var oc = orCounts(); c.outreach = oc.first + oc.follow;
     var nd = S.nudges && S.nudges.current && S.nudges.started ? S.nudges.items.filter(function (i) { return i.status === 'ready'; }).length : 0;
     c.more = nd + (S.welcome ? S.welcome.items.filter(function (i) { return !i.had; }).length : 0);
     c.banners = S.toOrder || 0;
@@ -3362,6 +3458,7 @@
     });
     var bb = document.querySelector('.tab-btn[data-group="banners"]');
     if (bb) tabBadge(bb, c.banners || 0, 'banners to order');
+    renderOrTabs();
   }
 
   window.Sponsors = {
