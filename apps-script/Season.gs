@@ -362,7 +362,7 @@ function fromOnlineLogs_(ss) {
 
 /**
  * Website payments with no form: Crossbar emails "Your club has received a
- * $750.00 donation from Jason Camerano." That's a person, not a company, so it
+ * $750.00 donation from Pat Sample." That's a person, not a company, so it
  * is matched against contact names on the sponsorship sheet. No match means
  * the row is marked "Needs a match" and gets no sponsor email until Nate
  * fills in who it is (a $500 gift could be a family's donation, not a sponsor).
