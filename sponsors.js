@@ -174,7 +174,7 @@
   // own section, not Needs attention. (Nate, Nov 23; cadence Nov 30)
   // A note on the row that says "No payment reminders" keeps a sponsor out
   // (Nate, Nov 30: a sponsor that pays through its own process).
-  var PAY_NUDGE_FIRST_DAYS = 6, PAY_NUDGE_DAYS = 7, NO_PAY_NUDGE = /\bno payment reminders?\b/i;
+  var PAY_NUDGE_FIRST_DAYS = 10, PAY_NUDGE_DAYS = 7, NO_PAY_NUDGE = /\bno payment reminders?\b/i;
   function payNudgeFrom(s) { return s.lastFollow > s.signed ? s.lastFollow : s.signed; }
   function saidYes(s) {
     if (!s || isPrize(s)) return false;
@@ -411,6 +411,20 @@
       else if (res && res.ok === false) { S.lc = { items: [], notOwner: true }; render(); }
       else S.lcAsked = false;
     }).catch(function () { S.lcAsked = false; });
+  }
+  // Packets out and not back, with whether a reminder is due (Nate, Dec 3).
+  function loadPacketNudges(fresh) {
+    if (!canEdit() || (S.pknAsked && !fresh)) return;
+    S.pknAsked = true;
+    A().apiPost({ action: 'packetNudgeList' }).then(function (res) {
+      if (res && res.ok) { S.pkn = res; render(); }
+      else if (res && res.ok === false) S.pkn = { items: [] };
+      else S.pknAsked = false;
+    }).catch(function () { S.pknAsked = false; });
+  }
+  function packetNudgeOf(s) {
+    if (!S.pkn || !S.pkn.items) return null;
+    return S.pkn.items.filter(function (i) { return Number(i.row) === Number(s.row) && nameKey(i.company) === s.key; })[0] || null;
   }
   function lastContactOf(s) {
     if (!S.lc || !S.lc.items) return null;
@@ -1101,16 +1115,18 @@
 
   // A sponsor who needs a payment nudge: the reminder, right on its card.
   // Preview opens it there; Send still needs its own two taps. Never automatic.
-  function cardPayNudge(s) {
+  function cardPayNudge(s, kind) {
     var esc = A().esc;
     return '<div class="sp-card-rc sp-card-nudge">' +
-      '<button class="btn small' + (payNudgeDue(s) ? ' primary' : '') + '" type="button" data-card-nudge="' + esc(String(s.row)) + '">Preview reminder</button>' +
+      '<button class="btn small primary" type="button" data-card-nudge="' + esc(String(s.row)) + '" data-kind="' + (kind || 'pay') + '">' +
+        (kind === 'packet' ? 'Packet reminder' : 'Payment reminder') + '</button>' +
       '<div class="rc-msg" role="status"></div></div>';
   }
-  function showPayNudge(pv, row, msg) {
-    var esc = A().esc;
+  // The preview of a reminder, payment or packet; Send takes two taps.
+  function showPayNudge(pv, row, msg, kind) {
+    var esc = A().esc, pk = kind === 'packet';
     msg.textContent = 'Building the preview…';
-    return A().apiPost({ action: 'payNudgePreview', row: row }).then(function (res) {
+    return A().apiPost({ action: pk ? 'packetNudgePreview' : 'payNudgePreview', row: row }).then(function (res) {
       msg.textContent = res.ok ? '' : (res.error || 'Could not build the preview.');
       if (!res.ok) return false;
       var to = res.live ? res.to : 'the test address (test mode)';
@@ -1128,10 +1144,10 @@
           return;
         }
         sendBtn.disabled = true; said.textContent = 'Sending…';
-        A().apiPost({ action: 'payNudgeSend', key: res.key, early: !res.due }).then(function (r) {
+        A().apiPost(pk ? { action: 'packetNudgeSend', key: res.key } : { action: 'payNudgeSend', key: res.key, early: !res.due }).then(function (r) {
           if (!r.ok) { reset(); said.textContent = r.error || 'That did not go through.'; return; }
           said.innerHTML = '<span class="sp-done">✓ ' + esc(r.message || 'Sent.') + '</span>';
-          if (r.sent) sendBtn.hidden = true; else reset();
+          if (r.sent) { sendBtn.hidden = true; if (pk) S.pknAsked = false; } else reset();
         }).catch(function () { reset(); said.textContent = 'Could not reach the backend. It may not have gone. Refresh before trying again.'; });
       });
       if (pv.scrollIntoView) pv.scrollIntoView({ block: 'nearest' });
@@ -2108,6 +2124,76 @@
     if (needsOwner(s) && !isIn(s)) out.push(pill('Needs a new owner', 'todo'));
     return out.length ? '<div class="pills">' + out.join('') + '</div>' : '';
   }
+  // When a contacted business was first reached: the first email in the
+  // owner's Gmail, else the day it was marked contacted on the sheet. No date
+  // is said as no date, never guessed.
+  function contactedDay(s) {
+    var fu = ppFu(s);
+    if (fu && fu.first) return { day: fu.first, how: 'first email' };
+    var list = ((S.book && S.book.changes) || []).filter(function (c) {
+      return nameKey(c.company) === s.key && /status|contacted/i.test(String(c.what || '')) && /contacted|yes|@|[a-z]{3,}\d/i.test(String(c.to || ''));
+    }).map(function (c) { return String(c.at || '').slice(0, 10); }).filter(Boolean).sort();
+    if (list.length) return { day: list[0], how: 'marked on the sheet' };
+    // A date typed in the sheet's Contacted cell, like 11/14 or 2026-11-14.
+    var c = String(s.contacted || '').trim(), m = c.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/) || c.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+    if (!m) return null;
+    var y, mo, d;
+    if (m[0].indexOf('-') > 0) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else { mo = +m[1]; d = +m[2]; y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : new Date().getFullYear(); }
+    var day = y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+    if (day > new Date().toISOString().slice(0, 10)) day = (y - 1) + day.slice(4);
+    return { day: day, how: 'marked on the sheet' };
+  }
+  function isMine(s) {
+    var me = String((S.ppFu && S.ppFu.me) || '').trim().toLowerCase();
+    return !!me && String(s.owner || '').trim().toLowerCase() === me;
+  }
+  function cardContacted(s) {
+    if (stageOf(s) !== 'contacted' || !canEdit()) return '';
+    var esc = A().esc, cd = contactedDay(s), fu = ppFu(s), bits = [];
+    if (!S.ppFu && !S.book) return '';
+    if (cd) { var n = daysSince(cd.day); bits.push((cd.how === 'first email' ? 'First email ' : 'Marked contacted ') + fmtDay(cd.day) + ', ' + n + ' day' + (n === 1 ? '' : 's') + ' ago'); }
+    else bits.push(S.ppFu ? 'No contact date found' : 'Checking when they were contacted…');
+    if (fu && fu.n) bits.push('follow-up ' + fu.n + ' sent ' + fmtDay(fu.last));
+    if (fu && fu.replied) bits.push('they wrote back ' + fmtDay(fu.replied));
+    else if (fu && fu.n >= 2) bits.push('both follow-ups sent');
+    else if (fu && fu.next && !fu.due) bits.push('next follow-up ' + fmtDay(fu.next));
+    return '<div class="sub sp-pay-when' + (cd ? '' : ' sp-nodate') + '">' + esc(bits.join(' · ')) + '</div>';
+  }
+  // His own lead, past its follow-up day, nothing holding it: the follow-up on the card.
+  function fuHere(s) {
+    var fu = ppFu(s);
+    return stageOf(s) === 'contacted' && canEdit() && isMine(s) && !!fu && fu.due && !(fu.hold || []).length && !fu.replied ? fu : null;
+  }
+  function showFollowup(pv, s, msg) {
+    var esc = A().esc, fu = ppFu(s);
+    if (!fu) return;
+    msg.textContent = 'Building the preview…';
+    A().apiPost({ action: 'followupPreview', row: fu.row, company: fu.company }).then(function (res) {
+      msg.textContent = res.ok ? '' : (res.error || 'Could not build the preview.');
+      if (!res.ok) return;
+      var said = framePane(pv, res.subject, res.html, '<button class="btn small primary" type="button" data-pv="send">Send</button>',
+        '<p class="hint rc-pv-to">Follow-up ' + esc(String(res.which)) + ' of 2, as a reply in your first email’s conversation. Goes to ' + esc(res.to) + ' from your Gmail, only when you tap Send.</p>');
+      var sendBtn = pv.querySelector('[data-pv="send"]');
+      var reset = function () { sendBtn.disabled = false; delete sendBtn.dataset.armed; sendBtn.textContent = 'Send'; };
+      sendBtn.addEventListener('click', function () {
+        if (!sendBtn.dataset.armed) {
+          sendBtn.dataset.armed = '1'; sendBtn.textContent = 'Tap again to send to ' + res.to;
+          setTimeout(function () { if (sendBtn.isConnected && !sendBtn.disabled) reset(); }, 6000);
+          return;
+        }
+        sendBtn.disabled = true; said.textContent = 'Sending…';
+        A().apiPost({ action: 'followupSend', items: [{ row: fu.row, company: fu.company, email: fu.email }] }).then(function (r) {
+          var one = r && r.results && r.results[0];
+          if (!r.ok || !one || !one.sent) { reset(); said.textContent = (one && one.error) || r.error || 'That did not go through.'; return; }
+          said.innerHTML = '<span class="sp-done">✓ Follow-up sent to ' + esc(one.to) + '.</span>';
+          sendBtn.hidden = true; S.ppFuAsked = false;
+        }).catch(function () { reset(); said.textContent = 'Could not reach the backend. It may not have gone. Refresh before trying again.'; });
+      });
+      if (pv.scrollIntoView) pv.scrollIntoView({ block: 'nearest' });
+    }).catch(function () { msg.textContent = 'Could not reach the backend. Try again.'; });
+  }
+
   function cardWho(s) {
     var esc = A().esc, bits = [];
     if (s.owner) bits.push('<b>Owner</b> ' + esc(s.owner));
@@ -2239,7 +2325,10 @@
       // The next move, right on the card (Nate, Dec 1: "do everything from
       // that sponsors tab and just go down the list"). Nothing sends without Send.
       var stg = S.mode === 'teams' || S.search ? '' : stageOf(s), st0 = isIn(s) || saidYes(s) ? stepsOf(s) : null;
-      var nudgeHere = S.mode !== 'teams' && canEdit() && !!payNudgeStatus(s) && payNudgeStatus(s).state !== 'off';
+      var pkn = S.mode !== 'teams' && canEdit() ? packetNudgeOf(s) : null;
+      var nudgeKind = S.mode !== 'teams' && canEdit() && !!payNudgeStatus(s) && payNudgeStatus(s).state === 'ready' ? 'pay' : pkn && pkn.due ? 'packet' : '';
+      var fuOne = S.mode !== 'teams' ? fuHere(s) : null;
+      var nudgeHere = !!nudgeKind || !!fuOne;
       var payHere = S.mode !== 'teams' && canEdit() && !!st0 && !st0.paid.done && isIn(s);
       var rcHere = S.mode !== 'teams' && canEdit() && !!st0 && st0.paid.done && !st0.packet.done;
       return '<li class="banner-card season-card" role="button" tabindex="0" data-row="' + s.row + '"' +
@@ -2256,7 +2345,10 @@
             : cardWho(s) + (s.walkIn ? '<div class="sub sp-walkin">Walk-in only' + (s.address ? ': ' + esc(s.address) : '') + '</div>' : '')) +
           (S.mode !== 'teams' ? cardPayWhen(s) : '') +
           (S.mode !== 'teams' ? lastContactLine(s) : '') +
-          (nudgeHere || payHere || rcHere ? '<div class="sp-card-acts">' + (nudgeHere ? cardPayNudge(s) : '') +
+          (S.mode !== 'teams' ? cardContacted(s) : '') +
+          (pkn ? '<div class="sub sp-pay-when">Packet sent ' + esc(fmtDay(pkn.sent)) + (pkn.last ? ' · last reminder ' + esc(fmtDay(pkn.last)) : '') + '</div>' : '') +
+          (nudgeHere || payHere || rcHere ? '<div class="sp-card-acts">' + (nudgeKind ? cardPayNudge(s, nudgeKind) : '') +
+            (fuOne ? '<div class="sp-card-rc sp-card-fu"><button class="btn small primary" type="button" data-card-fu="' + s.row + '">Follow-up ' + (fuOne.n + 1) + '</button><div class="rc-msg" role="status"></div></div>' : '') +
             (payHere ? '<div class="sp-card-rc sp-card-paid"><button class="btn small" type="button" data-card-paid="' + s.row + '">Mark paid</button><div class="rc-msg" role="status"></div></div>' : '') +
             (rcHere ? cardReceipt(s) : '') + '</div>' : '') +
         '</div>' +
@@ -2319,8 +2411,18 @@
         if (el) ['click', 'keydown'].forEach(function (ev) { el.addEventListener(ev, function (e) { e.stopPropagation(); }); });
       });
       var btn = box.querySelector('button[data-card-nudge]');
-      if (btn && pane) btn.addEventListener('click', function () { showPayNudge(rowPreview(pane), Number(btn.dataset.cardNudge), box.querySelector('.rc-msg')); });
+      if (btn && pane) btn.addEventListener('click', function () { showPayNudge(rowPreview(pane), Number(btn.dataset.cardNudge), box.querySelector('.rc-msg'), btn.dataset.kind); });
     });
+    $$('#spList .sp-card-fu').forEach(function (box) {
+      var pane = box.closest('.season-card').querySelector('.sp-card-pane');
+      [box, pane].forEach(function (el) {
+        if (el) ['click', 'keydown'].forEach(function (ev) { el.addEventListener(ev, function (e) { e.stopPropagation(); }); });
+      });
+      var btn = box.querySelector('button[data-card-fu]'), s = sponsorAt(btn.dataset.cardFu);
+      if (s && pane) btn.addEventListener('click', function () { showFollowup(rowPreview(pane), s, box.querySelector('.rc-msg')); });
+    });
+    if (S.mode !== 'teams') loadPipeFu();
+    loadPacketNudges(false);
     $$('#spList .sp-card-paid').forEach(function (box) {
       ['click', 'keydown'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.stopPropagation(); }); });
       var btn = box.querySelector('button[data-card-paid]'), s = sponsorAt(btn.dataset.cardPaid);
@@ -3179,7 +3281,7 @@
     if (S.ppFuAsked || !canEdit()) return;
     S.ppFuAsked = true;
     A().apiPost({ action: 'followupList', owner: '' }).then(function (res) {
-      if (res && res.ok) { S.ppFu = res; renderPipe(); syncSpTabs(); }
+      if (res && res.ok) { S.ppFu = res; renderPipe(); syncSpTabs(); render(); }
       else S.ppFuAsked = false;
     }).catch(function () { S.ppFuAsked = false; });
   }

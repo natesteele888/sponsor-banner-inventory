@@ -10,7 +10,7 @@
  * Who fits: Status is "Signed up…" (or the row has an amount, so a yes
  * logged without the status change still counts), Paid? is not yes, not in
  * kind, and the row has an email. The first reminder is due PAY_NUDGE_FIRST_DAYS
- * after the "Signed up" day, or right away when no day is logged. After that
+ * (about ten days) after the "Signed up" day, or right away when no day is logged. After that
  * one goes out, the next is due PAY_NUDGE_DAYS after "Last follow-up", so
  * weekly until they pay. A row with no amount gets a reminder that asks which
  * level they'd like instead of naming one.
@@ -32,7 +32,7 @@
 // A note on the row that says "No payment reminders" keeps a sponsor out of
 // this list (Nate, Nov 30: a sponsor that pays through its own process).
 var PAY_NUDGE_SKIP = /\bno payment reminders?\b/i;
-var PAY_NUDGE_FIRST_DAYS = 6;
+var PAY_NUDGE_FIRST_DAYS = 10;  // about ten days after they said yes (Nate, Dec 3)
 var PAY_NUDGE_DAYS = 7;
 var PAY_NUDGE_URL_DEFAULT = 'https://www.lunenburgybs.com/donate';
 
@@ -113,10 +113,20 @@ function payNudgeMoney_(n) {
   return '$' + (Math.round(n * 100) % 100 ? n.toFixed(2) : String(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-// One sponsor's reminder, in the order the steps go (Nate, Dec 1): thanks
-// for pledging, then pick a level and pay on the Become a Sponsor page, or
-// mail a check to the treasurer at the PO box, and the packet comes once the
-// payment is in. Signed by the board member sending it.
+// What their level gets them, in a few words, for the reminders. Social
+// posts are the big one for Championship and MVP (Nate, Dec 3).
+function sponsorPerks_(level) {
+  if (/champion|mvp/i.test(level || '')) return 'your sponsor posts on our social media and your spot on our website';
+  if (level) return 'your logo on our website and a shout out on our social media';
+  return 'your sponsor benefits';
+}
+
+// One sponsor's reminder. The wording follows where they stand (Nate, Dec 3):
+// a sponsor who already picked a level gets thanks for signing up at that
+// level, then how to pay, then that the packet and their benefits come once
+// it's paid. Only a pledge with no level gets asked to pick one. Both end
+// with a thank-you in case the payment is already on its way. Signed by the
+// board member sending it.
 function payNudgeEmail_(r, s) {
   var first = String(r.contact || '').trim().split(/\s+/)[0] || '';
   var level = String(r.tier || '').trim();
@@ -125,18 +135,24 @@ function payNudgeEmail_(r, s) {
   var sign = '';
   try { sign = outreachSign_(); } catch (e) { console.log('pay nudge sign: ' + e); }
   var money = r.amount > 0 ? payNudgeMoney_(r.amount) : '';
-  var picked = level && money ? ' You picked ' + level + ' (' + money + ').' : level ? ' You picked ' + level + '.' : '';
   var lines = ['Hi ' + (first || (r.company ? r.company + ' team' : 'there')) + ','];
-  lines.push('Thank you for pledging to sponsor ' + RECEIPT_ORG + ' this season! We’re excited to have ' + biz + ' with us.' + picked +
-    ' The next step is picking your level and paying for it.');
-  lines.push('To pick your level and pay online by card or bank (ACH), go to our Become a Sponsor page:\n' + s.levels +
-    '\nIn the comments, add ' + biz + ' so we can match the payment to you.');
+  if (level) {
+    lines.push('Thank you for signing up to sponsor ' + RECEIPT_ORG + ' at the ' + level + ' level' + (money ? ' (' + money + ')' : '') +
+      '! We’re excited to have ' + biz + ' with us this season.');
+    lines.push('The next step is your payment. You can pay online by card or bank (ACH) on our Become a Sponsor page:\n' + s.levels +
+      '\nPick ' + level + ' and add ' + biz + ' in the comments so we can match it to you.');
+  } else {
+    lines.push('Thank you for pledging to sponsor ' + RECEIPT_ORG + ' this season! We’re excited to have ' + biz + ' with us.' +
+      (money ? ' You pledged ' + money + '.' : '') + ' The next step is picking your level and paying for it.');
+    lines.push('To pick your level and pay online by card or bank (ACH), go to our Become a Sponsor page:\n' + s.levels +
+      '\nIn the comments, add ' + biz + ' so we can match the payment to you.');
+  }
   if (s.address) {
     lines.push('Or mail a check made payable to ' + RECEIPT_ORG + ', with ' + biz + ' on the memo line, to:\n' +
       (s.treasurer ? s.treasurer + ', Treasurer' : 'Attn: Treasurer') + '\n' + s.address);
   }
-  lines.push('Once your payment is in, I’ll email your receipt along with your sponsor packet. The packet is where you’ll send us your logo and a little about ' + biz + ', so we can give you a shout out on our website and social media.');
-  lines.push('If it’s already on the way, thank you, and please ignore this note. Any questions, just reply here.');
+  lines.push('Once your payment is in, I’ll send your receipt and sponsor packet, and then ' + sponsorPerks_(level) + ' can start.');
+  lines.push('If you’ve already sent your payment, thank you! Any questions, just reply here.');
   lines.push('Thanks!\n' + (sign || RECEIPT_ORG));
   var text = lines.join('\n\n');
   return { subject: 'Thank you for sponsoring LYBS', text: text, html: nudgeHtml_(text, true) };
