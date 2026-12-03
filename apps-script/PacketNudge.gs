@@ -81,8 +81,8 @@ function packetNudgeEmail_(x, link) {
   var lines = ['Hi ' + (first || biz + ' team') + ','];
   lines.push('Thank you again for your commitment to ' + RECEIPT_ORG + ' this season! We’re so glad to have ' + biz + ' with us.');
   lines.push('We sent your sponsor info packet on ' + sentOn + ' and haven’t seen it come back yet. It only takes about five minutes:\n' + link);
-  lines.push('Once it’s in, we can get ' + sponsorPerks_(level) + ' going.' +
-    (/champion|mvp/i.test(level) ? ' The packet is where your logo and the details for your posts come from, so it’s the big one.' : ''));
+  lines.push('Once it’s in, ' + sponsorPerks_(level) + ' can start.' +
+    (/champion|mvp/i.test(level) ? ' The packet is where we get your logo and the details for your posts.' : ''));
   lines.push('If you’ve already sent it, thank you! Any questions, just reply here.');
   lines.push('Thanks!\n' + (sign || RECEIPT_ORG));
   var text = lines.join('\n\n');

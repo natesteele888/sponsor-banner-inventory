@@ -151,7 +151,7 @@ function payNudgeEmail_(r, s) {
     lines.push('Or mail a check made payable to ' + RECEIPT_ORG + ', with ' + biz + ' on the memo line, to:\n' +
       (s.treasurer ? s.treasurer + ', Treasurer' : 'Attn: Treasurer') + '\n' + s.address);
   }
-  lines.push('Once your payment is in, I’ll send your receipt and sponsor packet so we can get ' + sponsorPerks_(level) + ' going.');
+  lines.push('Once your payment is in, I’ll send your receipt and sponsor packet, and then ' + sponsorPerks_(level) + ' can start.');
   lines.push('If you’ve already sent your payment, thank you! Any questions, just reply here.');
   lines.push('Thanks!\n' + (sign || RECEIPT_ORG));
   var text = lines.join('\n\n');
