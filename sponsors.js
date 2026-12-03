@@ -196,7 +196,7 @@
     if (!saidYes(s) || s.paid || s.inKind) return null;
     if (NO_PAY_NUDGE.test(String(s.notes || ''))) return { state: 'off', text: 'No payment reminders (says so in the notes)' };
     if (!/@/.test(String(s.email || ''))) return { state: 'off', text: 'No reminder: no email on the sheet' };
-    if (payNudgeDue(s)) return { state: 'ready', text: 'Payment reminder ready to send (Outreach, Follow-ups)' };
+    if (payNudgeDue(s)) return { state: 'ready', text: 'Payment reminder ready to send' };
     var next = s.lastFollow && s.lastFollow >= s.signed ? dayPlus(s.lastFollow, PAY_NUDGE_DAYS) : dayPlus(s.signed, PAY_NUDGE_FIRST_DAYS);
     return { state: 'later', day: next, text: 'Next payment reminder ' + fmtDay(next) };
   }
@@ -296,7 +296,7 @@
     // Payment reminders live in Outreach, Follow-ups (Nate, Nov 30): this tab is
     // the numbers, reports and the packet flow. Each card here still says when
     // they said yes and when their reminder is due.
-    { k: 'yes', t: 'Said yes, not paid', s: 'Said yes', h: 'Signed up at a level. Mark paid when the money comes in. Payment reminders are sent from Outreach, Follow-ups.' },
+    { k: 'yes', t: 'Said yes, not paid', s: 'Said yes', h: 'Signed up at a level. Mark paid when the money comes in. A bell means a payment reminder is ready.' },
     { k: 'prize', t: 'Hit-a-thon prize', s: 'Prize', h: 'Giving a prize or gift certificate for the Hit-a-thon instead of money. Not counted in the money.', noTile: true },
     { k: 'contacted', t: 'Contacted, waiting on reply', s: 'Contacted', h: 'Reached out to, no answer yet.' }
   ];
