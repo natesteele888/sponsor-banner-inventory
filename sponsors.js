@@ -196,14 +196,15 @@
     if (!saidYes(s) || s.paid || s.inKind) return null;
     if (NO_PAY_NUDGE.test(String(s.notes || ''))) return { state: 'off', text: 'No payment reminders (says so in the notes)' };
     if (!/@/.test(String(s.email || ''))) return { state: 'off', text: 'No reminder: no email on the sheet' };
-    if (payNudgeDue(s)) return { state: 'ready', text: 'Payment reminder ready to send (Outreach, Follow-ups)' };
+    if (payNudgeDue(s)) return { state: 'ready', text: 'Payment reminder ready to send' };
     var next = s.lastFollow && s.lastFollow >= s.signed ? dayPlus(s.lastFollow, PAY_NUDGE_DAYS) : dayPlus(s.signed, PAY_NUDGE_FIRST_DAYS);
     return { state: 'later', day: next, text: 'Next payment reminder ' + fmtDay(next) };
   }
   function cardPayWhen(s) {
     var st = payNudgeStatus(s);
     if (!st) return '';
-    var esc = A().esc;
+    var esc = A().esc, rm = remState(s);
+    if (rm && rm.k === 'sent') st = { state: 'later', text: 'Next payment reminder ' + fmtDay(dayPlus(rm.day, PAY_NUDGE_DAYS)) };
     var said = s.signed ? 'Said yes ' + fmtDay(s.signed) : 'No sign-up day: typed into the sheet by hand';
     var last = s.lastFollow && s.lastFollow >= s.signed ? ' · last reminder ' + fmtDay(s.lastFollow) : '';
     return '<div class="sub sp-pay-when">' + esc(said + last) + '</div>' +
@@ -295,7 +296,7 @@
     // Payment reminders live in Outreach, Follow-ups (Nate, Nov 30): this tab is
     // the numbers, reports and the packet flow. Each card here still says when
     // they said yes and when their reminder is due.
-    { k: 'yes', t: 'Said yes, not paid', s: 'Said yes', h: 'Signed up at a level. Mark paid when the money comes in. Payment reminders are sent from Outreach, Follow-ups.' },
+    { k: 'yes', t: 'Said yes, not paid', s: 'Said yes', h: 'Signed up at a level. Mark paid when the money comes in. A bell means a payment reminder is ready.' },
     { k: 'prize', t: 'Hit-a-thon prize', s: 'Prize', h: 'Giving a prize or gift certificate for the Hit-a-thon instead of money. Not counted in the money.', noTile: true },
     { k: 'contacted', t: 'Contacted, waiting on reply', s: 'Contacted', h: 'Reached out to, no answer yet.' }
   ];
@@ -317,7 +318,7 @@
     sec.classList.toggle('shut', !open);
     var b = sec.querySelector('.sp-sec-btn');
     if (b) b.setAttribute('aria-expanded', String(open));
-    $$('#spList .season-card[data-stage="' + k + '"]').forEach(function (c) { c.hidden = !open; });
+    $$('#spList .season-card[data-stage="' + k + '"], #spList .sp-subsec[data-stage="' + k + '"]').forEach(function (c) { c.hidden = !open; });
     setSecShut(k, !open);
   }
   function stageOf(s) {
@@ -2194,6 +2195,37 @@
     }).catch(function () { msg.textContent = 'Could not reach the backend. Try again.'; });
   }
 
+  // A card's reminder: 'due' (bell, top of its section) or 'sent' (reached
+  // out to inside the waiting window, so it sits in "Reminder sent" at the
+  // bottom of its section with no button). Null for anything else. (Nate, Dec 3)
+  function remState(s) {
+    if (S.mode === 'teams' || S.search || !canEdit()) return null;
+    var stg = stageOf(s), recent = function (day, days) { return !!day && daysSince(day) < days; };
+    if (stg === 'yes') {
+      var ps = payNudgeStatus(s);
+      if (!ps || ps.state === 'off') return null;
+      var last = s.lastFollow && (!s.signed || s.lastFollow >= s.signed) ? s.lastFollow : '';
+      var lc = lastContactOf(s), at = lc && lc.dir === 'sent' ? String(lc.at || '').slice(0, 10) : '';
+      if (at && (!s.signed || at > s.signed) && at > last) last = at;
+      if (recent(last, PAY_NUDGE_DAYS)) return { k: 'sent', day: last };
+      return ps.state === 'ready' ? { k: 'due' } : null;
+    }
+    if (stg === 'sent') {
+      var pk = packetNudgeOf(s);
+      if (!pk) return null;
+      if (pk.due) return { k: 'due' };
+      return pk.last ? { k: 'sent', day: pk.last } : null;
+    }
+    if (stg === 'contacted') {
+      if (fuHere(s)) return { k: 'due' };
+      var fu = ppFu(s);
+      return fu && fu.n && fu.last && !fu.replied && fu.n < 2 ? { k: 'sent', day: fu.last } : null;
+    }
+    return null;
+  }
+  var BELL = '<span class="sp-bell" role="img" aria-label="Needs a reminder" title="Needs a reminder">' +
+    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg></span>';
+
   function cardWho(s) {
     var esc = A().esc, bits = [];
     if (s.owner) bits.push('<b>Owner</b> ' + esc(s.owner));
@@ -2326,13 +2358,15 @@
       // that sponsors tab and just go down the list"). Nothing sends without Send.
       var stg = S.mode === 'teams' || S.search ? '' : stageOf(s), st0 = isIn(s) || saidYes(s) ? stepsOf(s) : null;
       var pkn = S.mode !== 'teams' && canEdit() ? packetNudgeOf(s) : null;
-      var nudgeKind = S.mode !== 'teams' && canEdit() && !!payNudgeStatus(s) && payNudgeStatus(s).state === 'ready' ? 'pay' : pkn && pkn.due ? 'packet' : '';
+      var rem = remState(s);
+      var nudgeKind = S.mode !== 'teams' && canEdit() && !!payNudgeStatus(s) && payNudgeStatus(s).state === 'ready' && !(rem && rem.k === 'sent') ? 'pay' : pkn && pkn.due ? 'packet' : '';
       var fuOne = S.mode !== 'teams' ? fuHere(s) : null;
       var nudgeHere = !!nudgeKind || !!fuOne;
       var payHere = S.mode !== 'teams' && canEdit() && !!st0 && !st0.paid.done && isIn(s);
       var rcHere = S.mode !== 'teams' && canEdit() && !!st0 && st0.paid.done && !st0.packet.done;
-      return '<li class="banner-card season-card" role="button" tabindex="0" data-row="' + s.row + '"' +
+      return '<li class="banner-card season-card' + (rem && rem.k === 'due' ? ' sp-due' : '') + '" role="button" tabindex="0" data-row="' + s.row + '"' +
         (stg ? ' data-stage="' + stg + '"' + (shut[stg] ? ' hidden' : '') : '') + '>' +
+        (rem && rem.k === 'due' ? BELL : '') +
         (logo ? '<img class="sp-card-logo" alt="" src="data:' + logo.mime + ';base64,' + logo.base64 + '">' : '') +
         '<div class="info">' +
           '<div class="name">' + cameIcon(s) + esc(s.company) + '</div>' +
@@ -2346,6 +2380,7 @@
           (S.mode !== 'teams' ? cardPayWhen(s) : '') +
           (S.mode !== 'teams' ? lastContactLine(s) : '') +
           (S.mode !== 'teams' ? cardContacted(s) : '') +
+          (rem && rem.k === 'sent' ? '<div class="sp-pay-next sent">Reminder sent ' + esc(fmtDay(rem.day)) + '</div>' : '') +
           (pkn ? '<div class="sub sp-pay-when">Packet sent ' + esc(fmtDay(pkn.sent)) + (pkn.last ? ' · last reminder ' + esc(fmtDay(pkn.last)) : '') + '</div>' : '') +
           (nudgeHere || payHere || rcHere ? '<div class="sp-card-acts">' + (nudgeKind ? cardPayNudge(s, nudgeKind) : '') +
             (fuOne ? '<div class="sp-card-rc sp-card-fu"><button class="btn small primary" type="button" data-card-fu="' + s.row + '">Follow-up ' + (fuOne.n + 1) + '</button><div class="rc-msg" role="status"></div></div>' : '') +
@@ -2370,10 +2405,17 @@
       }).join('') + '</li>' +
       STAGES.map(function (g) {
         var rows = byStage[g.k], isShut = !!shut[g.k];
+        var due = [], rest = [], sent = [];
+        rows.forEach(function (s) { var r = remState(s); (r && r.k === 'due' ? due : r && r.k === 'sent' ? sent : rest).push(s); });
+        sent.sort(function (a, b) { return remState(a).day < remState(b).day ? 1 : remState(a).day > remState(b).day ? -1 : 0; });
         return '<li class="sp-sec' + (isShut ? ' shut' : '') + '" data-stage="' + g.k + '" id="spSec-' + g.k + '">' +
           '<h3><button type="button" class="sp-sec-btn" aria-expanded="' + (!isShut) + '" data-sec="' + g.k + '">' +
-            '<span class="sp-sec-chev" aria-hidden="true">▾</span>' + esc(g.t) + ' <span class="sp-sec-n">' + rows.length + '</span></button></h3>' +
-          '<p class="hint">' + esc(rows.length ? g.h : 'Nobody here right now.') + '</p></li>' + rows.map(card).join('');
+            '<span class="sp-sec-chev" aria-hidden="true">▾</span>' + esc(g.t) + ' <span class="sp-sec-n">' + rows.length + '</span>' +
+            (due.length ? ' <span class="sp-sec-due">' + BELL + due.length + '</span>' : '') + '</button></h3>' +
+          '<p class="hint">' + esc(rows.length ? g.h : 'Nobody here right now.') + '</p></li>' +
+          due.concat(rest).map(card).join('') +
+          (sent.length ? '<li class="sp-subsec" data-stage="' + g.k + '"' + (isShut ? ' hidden' : '') + '>Reminder sent <span class="sp-sec-n">' + sent.length + '</span>' +
+            '<span class="hint"> Reached out recently, so no reminder yet.</span></li>' + sent.map(card).join('') : '');
       }).join('');
     }
     $('#spList').innerHTML = html || '<p class="hint">' + (all.length ? 'No sponsors match that.' : 'The sheet has no sponsors on it yet.') + '</p>';

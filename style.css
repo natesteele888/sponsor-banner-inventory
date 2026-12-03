@@ -991,3 +991,12 @@ span.sp-came { cursor: default; }
 .so-big img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; background: #fff; }
 .so-big .hint { color: #fff; }
 .so-big-x { position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.15); color: #fff; font-size: 20px; cursor: pointer; }
+
+/* Reminders (Dec 3): a bell on a card that needs one, and the "Reminder sent" group. */
+.season-card.sp-due { position: relative; }
+.sp-bell { color: var(--gold, #f5b82e); display: inline-flex; line-height: 0; }
+.season-card .sp-bell { position: absolute; top: 8px; right: 10px; }
+.sp-sec-due { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 700; color: var(--gold, #f5b82e); }
+.sp-subsec { list-style: none; margin: 14px 0 4px; padding: 0 2px; font-size: 14px; font-weight: 700; color: var(--ink2); display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.sp-subsec .hint { font-weight: 400; font-size: 13px; }
+.sp-pay-next.sent { color: var(--ink2); }
