@@ -2436,10 +2436,16 @@
       ['click', 'keydown'].forEach(function (ev) { d.addEventListener(ev, function (e) { e.stopPropagation(); }); });
     });
     $$('#spList .sp-card-rc').forEach(function (box) {
-      // The receipt button and its preview stay on the card: no detail opens.
+      // The receipt button and its preview stay on the card: no detail opens,
+      // and a tap inside the preview stays in the preview.
       ['click', 'keydown'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.stopPropagation(); }); });
       var btn = box.querySelector('button[data-card-rc]');
       if (!btn) return;
+      var rcPane = box.closest('.season-card').querySelector('.sp-card-pane');
+      if (rcPane && !rcPane.dataset.held) {
+        rcPane.dataset.held = '1';
+        ['click', 'keydown'].forEach(function (ev) { rcPane.addEventListener(ev, function (e) { e.stopPropagation(); }); });
+      }
       btn.addEventListener('click', function () {
         var key = btn.dataset.cardRc, item = receiptItem(key);
         // The preview opens full width under the card's own details.
@@ -2600,8 +2606,28 @@
     if (banners.length) bits.push(badge(banners.length > 1 ? banners.length + ' banners on file' : 'Banner on file', 'muted'));
     $('#spMarks').innerHTML = bits.map(function (b) { return '<span class="sp-mark">' + b + '</span>'; }).join('');
   }
+  // A name's words, for matching a banner to a renamed sponsor.
+  function nameWords(n) {
+    return String(n || '').toLowerCase().replace(/&/g, ' and ')
+      .replace(/\b(inc|llc|co|corp|company|pc|p\.c|the|ltd|and)\b\.?/g, ' ').split(/[^a-z0-9]+/).filter(Boolean);
+  }
+  // The banners for a sponsor: the same name, or, when none has it, a banner
+  // whose name is the sponsor's name with words left out (same first word, at
+  // least two words), so a sponsor renamed on the sheet keeps its banner. A
+  // banner that is exactly another sponsor's stays theirs. (Nate, Dec 4)
   function bannersFor(s) {
-    return (A().banners() || []).filter(function (b) { return nameKey(b.sponsorName) === s.key; });
+    var all = A().banners() || [];
+    var exact = all.filter(function (b) { return nameKey(b.sponsorName) === s.key; });
+    if (exact.length) return exact;
+    var sw = nameWords(s.company);
+    if (sw.length < 2) return [];
+    var taken = {};
+    sponsors().forEach(function (o) { taken[o.key] = true; });
+    return all.filter(function (b) {
+      var bw = nameWords(b.sponsorName);
+      return bw.length >= 2 && bw[0] === sw[0] && !taken[nameKey(b.sponsorName)] &&
+        bw.every(function (w) { return sw.indexOf(w) >= 0; });
+    });
   }
   // The banner photos on file for this sponsor, small, so the board can see
   // whether the banner is current. Photos load through the signed-in backend.
