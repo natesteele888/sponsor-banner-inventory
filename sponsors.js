@@ -1584,29 +1584,39 @@
 
   // Press and hold until the ring fills, or tap twice (the keyboard way), to
   // confirm a change. ask() names the change while it waits for the second tap.
+  // opts.ms holds for longer; opts.tap makes a plain tap do something else
+  // (a follow-up's preview) instead of asking for a second tap; opts.holding
+  // is the button's words while it's held. Letting go early does nothing.
   var HOLD_MS = 900;
-  function holdable(btn, ask, run) {
+  function holdable(btn, ask, run, opts) {
+    opts = opts || {};
+    var ms = opts.ms || HOLD_MS;
     btn.classList.add('hold');
-    var start = 0, raf = 0, fired = false;
+    var start = 0, raf = 0, fired = false, label = '';
     var raff = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
     var caf = window.cancelAnimationFrame || clearTimeout;
-    function stop() { caf(raf); start = 0; btn.classList.remove('holding'); btn.style.setProperty('--hold', '0'); }
+    function stop() {
+      caf(raf); start = 0; btn.classList.remove('holding'); btn.style.setProperty('--hold', '0');
+      if (label) { btn.textContent = label; label = ''; }
+    }
     function disarm() { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.was; } clearTimeout(btn._t); }
     function go() { disarm(); run(); }
     function paint() {
       if (!start) return;
-      var pct = Math.min(1, (Date.now() - start) / HOLD_MS);
+      var pct = Math.min(1, (Date.now() - start) / ms);
       btn.style.setProperty('--hold', String(pct));
       if (pct >= 1) { stop(); fired = true; go(); } else raf = raff(paint);
     }
     btn.addEventListener('pointerdown', function (e) {
       if (btn.disabled || (e.button != null && e.button > 0)) return;
       fired = false; start = Date.now(); btn.classList.add('holding'); raf = raff(paint);
+      if (opts.holding && !btn.dataset.armed) { label = btn.textContent; btn.textContent = opts.holding; }
     });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, function () { if (start) stop(); }); });
     btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     btn.addEventListener('click', function () {
       if (fired) { fired = false; return; }
+      if (opts.tap) return opts.tap();
       if (btn.dataset.armed) return go();
       var q = ask();
       if (!q) return;
@@ -2195,6 +2205,22 @@
     }).catch(function () { msg.textContent = 'Could not reach the backend. Try again.'; });
   }
 
+  // Holding a card's Follow-up button for FU_HOLD_MS sends that follow-up with
+  // no preview. The backend still checks it's due, not held, the address is
+  // the sheet's, and today's limit isn't reached, and says why if not.
+  var FU_HOLD_MS = 3000;
+  function holdSendFollowup(btn, s, msg) {
+    var esc = A().esc, fu = ppFu(s);
+    if (!fu || btn.disabled) return;
+    btn.disabled = true; msg.textContent = 'Sending…';
+    A().apiPost({ action: 'followupSend', items: [{ row: fu.row, company: fu.company, email: fu.email }] }).then(function (r) {
+      var one = r && r.results && r.results[0];
+      if (!r.ok || !one || !one.sent) { btn.disabled = false; msg.textContent = (one && one.error) || r.error || 'That did not go through.'; return; }
+      msg.innerHTML = '<span class="sp-done">✓ Follow-up ' + esc(String(fu.n + 1)) + ' sent to ' + esc(one.to) + '.</span>';
+      btn.hidden = true; S.ppFuAsked = false;
+    }).catch(function () { msg.textContent = 'Could not reach the backend. It may not have gone. Refresh before trying again.'; });
+  }
+
   // A card's reminder: 'due' (bell, top of its section) or 'sent' (reached
   // out to inside the waiting window, so it sits in "Reminder sent" at the
   // bottom of its section with no button). Null for anything else. (Nate, Dec 3)
@@ -2383,7 +2409,8 @@
           (rem && rem.k === 'sent' ? '<div class="sp-pay-next sent">Reminder sent ' + esc(fmtDay(rem.day)) + '</div>' : '') +
           (pkn ? '<div class="sub sp-pay-when">Packet sent ' + esc(fmtDay(pkn.sent)) + (pkn.last ? ' · last reminder ' + esc(fmtDay(pkn.last)) : '') + '</div>' : '') +
           (nudgeHere || payHere || rcHere ? '<div class="sp-card-acts">' + (nudgeKind ? cardPayNudge(s, nudgeKind) : '') +
-            (fuOne ? '<div class="sp-card-rc sp-card-fu"><button class="btn small primary" type="button" data-card-fu="' + s.row + '">Follow-up ' + (fuOne.n + 1) + '</button><div class="rc-msg" role="status"></div></div>' : '') +
+            (fuOne ? '<div class="sp-card-rc sp-card-fu"><button class="btn small primary" type="button" data-card-fu="' + s.row + '" title="Tap to preview. Hold 3 seconds to send.">Follow-up ' + (fuOne.n + 1) + '</button>' +
+              '<span class="hint fu-hold-hint">Tap to preview, hold to send</span><div class="rc-msg" role="status"></div></div>' : '') +
             (payHere ? '<div class="sp-card-rc sp-card-paid"><button class="btn small" type="button" data-card-paid="' + s.row + '">Mark paid</button><div class="rc-msg" role="status"></div></div>' : '') +
             (rcHere ? cardReceipt(s) : '') + '</div>' : '') +
         '</div>' +
@@ -2467,7 +2494,10 @@
         if (el) ['click', 'keydown'].forEach(function (ev) { el.addEventListener(ev, function (e) { e.stopPropagation(); }); });
       });
       var btn = box.querySelector('button[data-card-fu]'), s = sponsorAt(btn.dataset.cardFu);
-      if (s && pane) btn.addEventListener('click', function () { showFollowup(rowPreview(pane), s, box.querySelector('.rc-msg')); });
+      // Tap: the preview, sent from there as before. Hold 3 seconds: sent
+      // straight away, the hold being his send (Nate, Dec 8).
+      if (s && pane) holdable(btn, null, function () { holdSendFollowup(btn, s, box.querySelector('.rc-msg')); },
+        { ms: FU_HOLD_MS, holding: 'Keep holding to send…', tap: function () { showFollowup(rowPreview(pane), s, box.querySelector('.rc-msg')); } });
     });
     if (S.mode !== 'teams') loadPipeFu();
     loadPacketNudges(false);
