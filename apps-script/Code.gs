@@ -107,6 +107,18 @@ function doPost(e) {
     }
   }
 
+  // The website's Become a Sponsor pop-up: right after the sign-up form, the
+  // sponsor picks how they'll pay. This door can only add one line to the
+  // "Payment plans" tab and answers nothing back (PayPlan.gs).
+  if (publicAction === 'sponsorPayPlan') {
+    try {
+      return sponsorPayPlan(data);
+    } catch (err) {
+      console.log('sponsorPayPlan failed: ' + err);
+      return fail('Could not save that just now.');
+    }
+  }
+
   // Ballclub team pages are the next door: someone signed in to a team
   // there gets that team's "Sponsored by" names and logos, nothing else. It
   // has its own sign-in check (authorizeTeamViewer_ in Season.gs).
@@ -220,6 +232,7 @@ function route_(action, data) {
     if (action === 'packetNudgeList') return ok(packetNudgeList());
     if (action === 'packetNudgePreview') return packetNudgePreview(data);
     if (action === 'packetNudgeSend') return packetNudgeSend(data);
+    if (action === 'sponsorPayPlans') return ok(sponsorPayPlans());
     if (action === 'sponsorPackets') return ok(snapRead_('packets', false, sponsorPackets));
     if (action === 'packetAdd') return packetAdd(data);
     if (action === 'sponsorUpgrades') return ok(snapRead_('upgrades', false, function () { return { upgrades: sponsorUpgrades() }; }));
@@ -256,7 +269,7 @@ var SNAP_CHUNK = 30000;        // characters per cache entry (each entry holds u
 var SNAP_READ_ONLY = { list: 1, image: 1, seasonList: 1, sponsorBook: 1, walkInForm: 1, sponsorHistory: 1, receiptList: 1,
   receiptPreview: 1, receiptCopyGet: 1, nudgeList: 1, nudgePreview: 1, sponsorPackets: 1, sponsorUpgrades: 1, spotlightSponsors: 1,
   sponsorLogoList: 1, websiteCheck: 1, sponsorSheet: 1, sponsorBoardView: 1, outreachList: 1, outreachPreview: 1, outreachCompose: 1, welcomeList: 1, welcomePreview: 1,
-  payNudgeList: 1, payNudgePreview: 1, sponsorLastContact: 1, packetNudgeList: 1, packetNudgePreview: 1 };
+  payNudgeList: 1, payNudgePreview: 1, sponsorLastContact: 1, packetNudgeList: 1, packetNudgePreview: 1, sponsorPayPlans: 1 };
 
 function snapGen_() { try { return CacheService.getScriptCache().get('snapGen') || '0'; } catch (e) { return '0'; } }
 function forgetSnaps_() { try { CacheService.getScriptCache().put('snapGen', Date.now() + '.' + Math.floor(Math.random() * 1e6), 21600); } catch (e) { } }

@@ -1,0 +1,368 @@
+<!-- LYBS Become a Sponsor: sign up and pay in one pop-up.
+     Paste at the end of the Become a Sponsor page's HTML block.
+     Every link to the sponsor sign-up form opens a pop-up instead:
+       Step 1  the league's own sign-up form, with the level they tapped already picked
+       Step 2  as soon as the form is submitted: how would you like to pay?
+               Pay now online / I'll mail a check or money order / I'll pay later.
+               Their pick is saved for the board (one line on the sponsorship
+               sheet's "Payment plans" tab, through the Sponsors app's backend).
+       Step 3  Pay now online: the league's donation page in the same pop-up, with
+               their email, the amount and "<business>, <level> sponsorship" in
+               Comments already filled in. Check or later: what to do next.
+     If anything about the pop-up can't run, the link works as it always did.
+     The snippet itself keeps nothing; add ?lybstest to the page address to walk
+     through it without saving a pick. -->
+<style>
+  #lybs-pay-pop{position:fixed;inset:0;z-index:99999;background:rgba(10,20,60,.72);display:none;align-items:center;justify-content:center;padding:12px}
+  #lybs-pay-pop.on{display:flex}
+  #lybs-pay-pop .box{background:#fff;width:min(760px,100%);height:min(92vh,980px);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+  #lybs-pay-pop .bar{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#1f2fd1;color:#fff;font-family:inherit}
+  #lybs-pay-pop .bar b{font-size:17px;letter-spacing:.3px}
+  #lybs-pay-pop .bar span{font-size:13px;opacity:.9}
+  #lybs-pay-pop .steps{display:flex;gap:6px;margin-left:auto}
+  #lybs-pay-pop .steps i{width:28px;height:6px;border-radius:3px;background:rgba(255,255,255,.35)}
+  #lybs-pay-pop .steps i.on{background:#fff}
+  #lybs-pay-pop .x{background:none;border:0;color:#fff;font-size:28px;line-height:1;cursor:pointer;padding:0 4px}
+  #lybs-pay-pop .note{display:none;padding:10px 16px;background:#eef6ee;color:#174d17;font-size:14px;border-bottom:1px solid #cfe5cf}
+  #lybs-pay-pop .note.on{display:block}
+  #lybs-pay-pop iframe{flex:1;border:0;width:100%;background:#fff}
+  #lybs-pay-pop .foot{padding:8px 16px;font-size:12.5px;color:#555;border-top:1px solid #eee;background:#fafafa}
+  #lybs-pay-pop .foot a{color:#1f2fd1}
+  #lybs-pay-pop .pick{display:none;flex:1;overflow:auto;padding:22px 20px;font-family:inherit;color:#14213d}
+  #lybs-pay-pop .pick.on{display:block}
+  #lybs-pay-pop .pick h2{margin:0 0 6px;font-size:24px;line-height:1.2}
+  #lybs-pay-pop .pick p{margin:0 0 14px;font-size:15.5px;line-height:1.45}
+  #lybs-pay-pop .opt{display:block;width:100%;text-align:left;margin:0 0 12px;padding:16px 18px;border:2px solid #d5dbf5;border-radius:12px;background:#fff;cursor:pointer;font:inherit;color:#14213d}
+  #lybs-pay-pop .opt b{display:block;font-size:18px;margin-bottom:3px}
+  #lybs-pay-pop .opt span{font-size:14px;color:#4a5578}
+  #lybs-pay-pop .opt.main{background:#1f2fd1;border-color:#1f2fd1;color:#fff;padding:20px 18px}
+  #lybs-pay-pop .opt.main b{font-size:21px}
+  #lybs-pay-pop .opt.main span{color:#e3e7ff}
+  #lybs-pay-pop .opt:hover{border-color:#1f2fd1}
+  #lybs-pay-pop .done{background:#f3f6ff;border:1px solid #d5dbf5;border-radius:12px;padding:16px 18px;margin:0 0 14px;font-size:15.5px;line-height:1.5}
+  #lybs-pay-pop .linkbtn{background:none;border:0;padding:0;color:#1f2fd1;text-decoration:underline;font:inherit;cursor:pointer}
+  #lybs-pay-pop .box.picking iframe{display:none}
+</style>
+<div id="lybs-pay-pop" role="dialog" aria-modal="true" aria-label="Become a sponsor">
+  <div class="box">
+    <div class="bar">
+      <div><b id="lybs-pay-title">Step 1 of 3: Sign up</b><br><span id="lybs-pay-sub">Tell us about your business.</span></div>
+      <div class="steps"><i class="on"></i><i id="lybs-pay-s2"></i><i id="lybs-pay-s3"></i></div>
+      <button class="x" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="note" id="lybs-pay-note">You're signed up, thank you!</div>
+    <div class="pick" id="lybs-pay-pick" aria-live="polite"></div>
+    <iframe id="lybs-pay-frame" title="Sponsor sign-up and payment"></iframe>
+    <div class="foot" id="lybs-pay-foot">Rather pay by check? Make it payable to Lunenburg Youth Baseball &amp; Softball, PO Box 314, Lunenburg, MA 01462.</div>
+  </div>
+</div>
+<script>
+(function () {
+  var FORM = '/registration/79233', PAY = '/donate';
+  // The Sponsors app's backend (the same address the app itself uses). Only its
+  // public sponsorPayPlan door is called: it adds one line and answers nothing.
+  var PLAN_URL = 'https://script.google.com/macros/s/AKfycbyY2MHbPp37YtO1nPDm_kJwL6GFW4gkZhP_4OSD1UFqkHwt6n2o2yomQCG6tSjTQ83y/exec';
+  var MAIL_TO = 'Lunenburg Youth Baseball &amp; Softball<br>PO Box 314<br>Lunenburg, MA 01462';
+  var TEST = /[?&]lybstest\b/.test(location.search);
+  var pop = document.getElementById('lybs-pay-pop');
+  if (!pop || pop.dataset.ready) return;
+  pop.dataset.ready = '1';
+  var frame = document.getElementById('lybs-pay-frame');
+  // A fresh frame for each page, so the form's own "Leave site?" check never
+  // stops the pop-up from moving on or closing.
+  function setFrame(url) {
+    var f = document.createElement('iframe');
+    f.id = 'lybs-pay-frame';
+    f.title = frame.title;
+    f.addEventListener('load', onLoad);
+    frame.parentNode.replaceChild(f, frame);
+    frame = f;
+    if (url) f.src = url;
+  }
+  var title = document.getElementById('lybs-pay-title'), sub = document.getElementById('lybs-pay-sub');
+  var note = document.getElementById('lybs-pay-note'), s2 = document.getElementById('lybs-pay-s2'), s3 = document.getElementById('lybs-pay-s3');
+  var pick = document.getElementById('lybs-pay-pick'), box = pop.querySelector('.box'), foot = document.getElementById('lybs-pay-foot');
+  var st = { step: 0, level: '', biz: '', email: '', submitted: false, plan: '' };
+
+  // The level from the button they tapped: "CHOOSE MVP" -> "MVP".
+  function levelOf(a) {
+    var t = (a.textContent || '').toLowerCase();
+    if (/champion/.test(t)) return 'Championship';
+    if (/mvp/.test(t)) return 'MVP';
+    if (/all.?star/.test(t)) return 'All-Star';
+    if (/game ?day/.test(t)) return 'Game Day';
+    return '';
+  }
+  function amountOf(level) {
+    return { 'Championship': 750, 'MVP': 500, 'All-Star': 300 }[level] || 0;
+  }
+  function doc() { try { return frame.contentDocument; } catch (e) { return null; } }
+
+  // Tidy the framed page: hide the site's own header, footer and chat bubble.
+  function tidy(d) {
+    if (!d || d.getElementById('lybs-pay-tidy')) return;
+    var s = d.createElement('style');
+    s.id = 'lybs-pay-tidy';
+    s.textContent = 'header,footer,nav,.navbar,.site-header,.site-footer,#intercom-container,.intercom-lightweight-app,.top-bar{display:none!important}body{padding-top:0!important}';
+    (d.head || d.documentElement).appendChild(s);
+  }
+  function labelFor(d, el) {
+    var g = el.closest('.form-group, .question, .row, div');
+    return g ? (g.innerText || '').toLowerCase() : '';
+  }
+
+  // Signed up: the form's Confirmation tab is showing and nothing is left to
+  // submit, or the form was sent and no questions are left on the page.
+  function signedUp(d) {
+    if (!d) return false;
+    var form = d.getElementById('main_registration_form');
+    var asks = form ? form.querySelectorAll('input:not([type=hidden]), select, textarea') : [];
+    var more = Array.prototype.some.call(d.querySelectorAll('.validate-and-advance, [type=submit]'), function (b) { return b.offsetParent; });
+    var conf = d.querySelector('li.tab-confirmation.active');
+    return (conf && !more) || (st.submitted && !asks.length && !more);
+  }
+  var watch = null;
+  function watchForm() {
+    clearInterval(watch);
+    watch = setInterval(function () {
+      if (st.step !== 1) return clearInterval(watch);
+      var d = doc();
+      if (d && signedUp(d)) { clearInterval(watch); toPick(); return; }
+      bindFields(d);
+    }, 600);
+  }
+
+  function onFormPage(d) {
+    if (st.step === 1 && signedUp(d)) return toPick();
+    bindFields(d);
+    watchForm();
+  }
+
+  // Pick the level they tapped, and keep the business, email and level as
+  // they fill the form in. Runs again as the form draws its questions.
+  function bindFields(d) {
+    var form = d && d.getElementById('main_registration_form');
+    if (!form) return;
+    Array.prototype.forEach.call(form.querySelectorAll('input:not([type=hidden]), select, textarea'), function (el) {
+      if (el.getAttribute('data-lybs')) return;
+      el.setAttribute('data-lybs', '1');
+      var l = labelFor(d, el);
+      var isLevel = el.tagName === 'SELECT' && /sponsorship level/.test(l);
+      if (isLevel && st.level && el.selectedIndex <= 0) {
+        for (var i = 1; i < el.options.length; i++) {
+          if (el.options[i].text.toLowerCase().replace(/\s+/g, '').indexOf(st.level.toLowerCase().replace(/\s+/g, '')) === 0) {
+            el.selectedIndex = i;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            break;
+          }
+        }
+      }
+      var keep = function () {
+        if (/business name/.test(l)) st.biz = el.value.trim();
+        else if (/email/.test(l)) st.email = el.value.trim();
+        else if (isLevel && el.selectedIndex > 0) {
+          var t = el.options[el.selectedIndex].text;
+          st.level = /champion/i.test(t) ? 'Championship' : /mvp/i.test(t) ? 'MVP' : /all.?star/i.test(t) ? 'All-Star' : /game/i.test(t) ? 'Game Day' : st.level;
+        }
+      };
+      keep();
+      el.addEventListener('input', keep);
+      el.addEventListener('change', keep);
+    });
+    if (!form.getAttribute('data-lybs')) {
+      form.setAttribute('data-lybs', '1');
+      form.addEventListener('submit', function () { st.submitted = true; });
+      Array.prototype.forEach.call(d.querySelectorAll('.validate-and-advance, [type=submit]'), function (b) {
+        b.addEventListener('click', function () { st.submitted = true; });
+      });
+    }
+  }
+
+  function onPayPage(d) {
+    var set = function (id, v) {
+      var el = d.getElementById(id);
+      if (el && v && !el.value) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+    };
+    set('input_email', st.email);
+    if (st.biz) set('input_comments', st.biz + (st.level ? ', ' + st.level + ' sponsorship' : ' sponsorship'));
+    var amt = d.getElementById('input_amount'), want = amountOf(st.level);
+    if (amt && amt.tagName === 'SELECT') {
+      var exact = null, other = null;
+      for (var i = 0; i < amt.options.length; i++) {
+        var t = amt.options[i].text.replace(/[^0-9a-z]/gi, '').toLowerCase();
+        if (want && t === String(want)) exact = amt.options[i];
+        if (t === 'other') other = amt.options[i];
+      }
+      if (exact) { amt.value = exact.value; amt.dispatchEvent(new Event('change', { bubbles: true })); }
+      else if (other) {
+        amt.value = other.value;
+        amt.dispatchEvent(new Event('change', { bubbles: true }));
+        setTimeout(function () {
+          var box = d.getElementById('input_amount');
+          if (box && box.tagName === 'INPUT') {
+            if (want) { box.value = want; box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); }
+            else box.focus();
+          }
+        }, 300);
+      }
+    }
+  }
+
+  function esc(v) { return String(v || '').replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function money(n) { return n ? '$' + n : ''; }
+
+  // Save their pick for the board. Quiet: if it can't be saved, they still go on.
+  function savePlan(choice) {
+    st.plan = choice;
+    if (TEST) return;
+    try {
+      fetch(PLAN_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ action: 'sponsorPayPlan', choice: choice, business: st.biz, email: st.email, level: st.level }) });
+    } catch (e) { }
+  }
+
+  // Step 2: right after they sign up, in their face: how would you like to pay?
+  function toPick() {
+    st.step = 2;
+    clearInterval(watch);
+    title.textContent = 'Step 2 of 3: Payment';
+    sub.textContent = 'How would you like to pay?';
+    note.classList.add('on');
+    s2.classList.add('on');
+    foot.style.display = 'none';
+    setFrame('');
+    box.classList.add('picking');
+    var amt = money(amountOf(st.level));
+    var what = (st.level ? st.level + ' sponsorship' : 'sponsorship') + (amt ? ' (' + amt + ')' : '');
+    pick.innerHTML =
+      '<h2>Last step: your payment</h2>' +
+      '<p>Thank you' + (st.biz ? ', ' + esc(st.biz) : '') + '! How would you like to pay for your ' + esc(what) + '?</p>' +
+      '<button type="button" class="opt main" data-plan="online"><b>Pay now online</b><span>Card or bank (ACH). ' + (amt ? 'Your ' + amt + ' is filled in.' : 'Type any amount you like.') + '</span></button>' +
+      '<button type="button" class="opt" data-plan="check"><b>I\'ll mail a check or money order</b><span>We\'ll watch for it in the mail.</span></button>' +
+      '<button type="button" class="opt" data-plan="later"><b>I\'ll pay later</b><span>We\'ll email you the payment link.</span></button>';
+    pick.classList.add('on');
+  }
+
+  function showDone(html) {
+    st.step = 3;
+    s3.classList.add('on');
+    title.textContent = 'All set';
+    pick.innerHTML = html;
+    // Also when they switch here from the card page.
+    setFrame('');
+    foot.style.display = 'none';
+    box.classList.add('picking');
+    pick.classList.add('on');
+  }
+
+  function toCheck() {
+    savePlan('check');
+    sub.textContent = 'Thanks! Here\'s where to send it.';
+    var amt = money(amountOf(st.level));
+    showDone('<h2>Mail your check or money order</h2>' +
+      '<div class="done">Make it payable to <b>Lunenburg Youth Baseball &amp; Softball</b>' + (amt ? ' for <b>' + amt + '</b>' : '') +
+      (st.biz ? ', with <b>' + esc(st.biz) + '</b> on the memo line' : '') + ', and mail it to:<br><br>' + MAIL_TO + '</div>' +
+      '<p>Once it comes in, we\'ll email your receipt and sponsor packet.</p>' +
+      '<p>Changed your mind? <button type="button" class="linkbtn" data-plan="online">Pay online now</button></p>');
+  }
+
+  function toLater() {
+    savePlan('later');
+    sub.textContent = 'No problem.';
+    showDone('<h2>Pay whenever you\'re ready</h2>' +
+      '<div class="done">We\'ll email you the payment link. You can also pay any time on our donation page, lunenburgybs.com/donate' +
+      (st.biz ? ', with <b>' + esc(st.biz) + '</b> in Comments' : '') + '.</div>' +
+      '<p>Once it comes in, we\'ll email your receipt and sponsor packet.</p>' +
+      '<p>Ready now after all? <button type="button" class="linkbtn" data-plan="online">Pay online now</button></p>');
+  }
+
+  // Step 3: the donation page, filled in.
+  function toPay() {
+    savePlan('online');
+    st.step = 3;
+    title.textContent = 'Step 3 of 3: Pay online';
+    sub.textContent = st.level === 'Game Day' ? 'Type any amount you like.' : 'Your amount is filled in. Pick card or electronic check.';
+    note.classList.add('on');
+    s2.classList.add('on');
+    s3.classList.add('on');
+    pick.classList.remove('on');
+    pick.innerHTML = '';
+    box.classList.remove('picking');
+    foot.innerHTML = 'Not paying by card or bank right now? You\'re still signed up. ' +
+      '<button type="button" class="linkbtn" data-plan="check">Mail a check or money order</button> or ' +
+      '<button type="button" class="linkbtn" data-plan="later">pay later</button>.';
+    foot.style.display = '';
+    setFrame(PAY);
+  }
+
+  var FOOT = foot.innerHTML;
+  function onPlanClick(e) {
+    var b = e.target.closest && e.target.closest('[data-plan]');
+    if (!b) return;
+    var p = b.getAttribute('data-plan');
+    if (p === 'online') toPay(); else if (p === 'check') toCheck(); else if (p === 'later') toLater();
+  }
+  pick.addEventListener('click', onPlanClick);
+  foot.addEventListener('click', onPlanClick);
+
+  function onLoad() {
+    var d = doc();
+    if (!d) return;
+    tidy(d);
+    var path = (frame.contentWindow.location.pathname || '');
+    if (path.indexOf(FORM) === 0) onFormPage(d);
+    else if (path.indexOf(PAY) === 0) setTimeout(function () { onPayPage(d); }, 150);
+  }
+
+  function open(level) {
+    st = { step: 1, level: level, biz: '', email: '', submitted: false, plan: '' };
+    title.textContent = 'Step 1 of 3: Sign up';
+    sub.textContent = 'Tell us about your business.';
+    note.classList.remove('on');
+    s2.classList.remove('on');
+    s3.classList.remove('on');
+    pick.classList.remove('on');
+    pick.innerHTML = '';
+    box.classList.remove('picking');
+    foot.innerHTML = FOOT;
+    foot.style.display = '';
+    setFrame(FORM);
+    pop.classList.add('on');
+    document.documentElement.style.overflow = 'hidden';
+  }
+  function close() {
+    // Signed up but no pick yet, or on the payment page: say once where to pay.
+    if ((st.step === 2 && !st.plan) || (st.step === 3 && st.plan === 'online') || (st.step === 1 && st.submitted)) {
+      if (!confirmClose()) return;
+    }
+    clearInterval(watch);
+    pop.classList.remove('on');
+    setFrame('');
+    document.documentElement.style.overflow = '';
+  }
+  // Closing before paying: say once where to pay later, without blocking.
+  var warned = false;
+  function confirmClose() {
+    if (warned) return true;
+    warned = true;
+    sub.textContent = 'You can pay any time at lunenburgybs.com/donate. Tap X again to close.';
+    return false;
+  }
+  pop.querySelector('.x').addEventListener('click', close);
+  pop.addEventListener('click', function (e) { if (e.target === pop) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop.classList.contains('on')) close(); });
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (href.replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0] !== FORM) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || window.innerWidth < 340) return;
+    e.preventDefault();
+    warned = false;
+    open(levelOf(a));
+  });
+
+  window.lybsPayPop = { open: open, toPick: toPick, toPay: toPay, state: function () { return st; } };
+})();
+</script>

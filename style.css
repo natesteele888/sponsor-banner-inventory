@@ -1004,3 +1004,5 @@ span.sp-came { cursor: default; }
 .sp-subsec { list-style: none; margin: 14px 0 4px; padding: 0 2px; font-size: 14px; font-weight: 700; color: var(--ink2); display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .sp-subsec .hint { font-weight: 400; font-size: 13px; }
 .sp-pay-next.sent { color: var(--ink2); }
+.st-plan { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; color: var(--ink, #1b2a4a); }
+.sp-plan { font-weight: 600; }
