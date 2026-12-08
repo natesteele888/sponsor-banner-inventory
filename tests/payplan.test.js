@@ -57,6 +57,8 @@ t('same email and pick only once in ten minutes', () => {
   ctx.sponsorPayPlan({ choice: 'online', business: 'Example Bakery', email: 'pat@example.test' });
   ctx.sponsorPayPlan({ choice: 'check', business: 'Example Bakery', email: 'pat@example.test' });
   ok(rows.length === 2, 'duplicate skipped, changed pick kept');
+  ctx.sponsorPayPlan({ choice: 'online', business: 'Example Bakery', email: 'pat@example.test' });
+  ok(rows.length === 3 && rows[2][4] === 'Pay online', 'switching back is saved too');
 });
 t('hourly cap', () => {
   const { ctx, rows } = setup();

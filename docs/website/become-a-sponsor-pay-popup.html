@@ -248,6 +248,11 @@
     s3.classList.add('on');
     title.textContent = 'All set';
     pick.innerHTML = html;
+    // Also when they switch here from the card page.
+    setFrame('');
+    foot.style.display = 'none';
+    box.classList.add('picking');
+    pick.classList.add('on');
   }
 
   function toCheck() {
@@ -283,16 +288,22 @@
     pick.classList.remove('on');
     pick.innerHTML = '';
     box.classList.remove('picking');
+    foot.innerHTML = 'Not paying by card or bank right now? You\'re still signed up. ' +
+      '<button type="button" class="linkbtn" data-plan="check">Mail a check or money order</button> or ' +
+      '<button type="button" class="linkbtn" data-plan="later">pay later</button>.';
     foot.style.display = '';
     setFrame(PAY);
   }
 
-  pick.addEventListener('click', function (e) {
+  var FOOT = foot.innerHTML;
+  function onPlanClick(e) {
     var b = e.target.closest && e.target.closest('[data-plan]');
     if (!b) return;
     var p = b.getAttribute('data-plan');
     if (p === 'online') toPay(); else if (p === 'check') toCheck(); else if (p === 'later') toLater();
-  });
+  }
+  pick.addEventListener('click', onPlanClick);
+  foot.addEventListener('click', onPlanClick);
 
   function onLoad() {
     var d = doc();
@@ -313,6 +324,7 @@
     pick.classList.remove('on');
     pick.innerHTML = '';
     box.classList.remove('picking');
+    foot.innerHTML = FOOT;
     foot.style.display = '';
     setFrame(FORM);
     pop.classList.add('on');

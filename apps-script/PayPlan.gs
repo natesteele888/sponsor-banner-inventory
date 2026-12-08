@@ -44,8 +44,9 @@ function sponsorPayPlan(data) {
   var n = Number(cache.get(hour) || 0);
   if (n >= PAY_PLAN_MAX_PER_HOUR) return fail('Busy, try again later.');
   var same = 'payplan_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
-    (email || biz).toLowerCase() + '|' + choice)).slice(0, 40);
-  if (cache.get(same)) return ok({});
+    (email || biz).toLowerCase())).slice(0, 40);
+  // Skip a repeat of their latest pick; a change of mind is always saved.
+  if (cache.get(same) === choice) return ok({});
 
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -54,7 +55,7 @@ function sponsorPayPlan(data) {
     tab.appendRow([new Date(), clean(biz, 120), clean(email, 120), clean(level, 20), PAY_PLAN_CHOICES[choice], 'Website sign-up']);
   } finally { lock.releaseLock(); }
   cache.put(hour, String(n + 1), 3600);
-  cache.put(same, '1', 600);
+  cache.put(same, choice, 600);
   return ok({});
 }
 
