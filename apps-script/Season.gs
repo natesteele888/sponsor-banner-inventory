@@ -1054,7 +1054,10 @@ function sponsorSheet() {
     owedBanner: /^owed a banner/,
     bannerNeed: /^banner/,
     team: /^(associated team|team)/,
-    owedPlaque: /^owed a plaque/
+    owedPlaque: /^owed a plaque/,
+    // What goes on the team jersey, when the board has filled it in. An old
+    // sheet without the column just sends it blank.
+    jerseyName: /^name on jersey/
   });
   var jerseys = sheetRows_(ss, 'Jerseys', {
     company: /^(business|company|sponsor)/,
@@ -1084,7 +1087,7 @@ function sponsorSheet() {
     sponsors: sponsors,
     jerseys: jerseys.rows.filter(function (r) { return r.company; }),
     online: online.rows.filter(function (r) { return r.company; }),
-    missing: main.missing.concat(jerseys.missing, online.missing)
+    missing: main.missing.filter(function (m) { return !/: jerseyName$/.test(m); }).concat(jerseys.missing, online.missing)
   };
 }
 
