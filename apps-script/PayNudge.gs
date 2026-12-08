@@ -127,6 +127,14 @@ function sponsorPerks_(level) {
 // it's paid. Only a pledge with no level gets asked to pick one. Both end
 // with a thank-you in case the payment is already on its way. Signed by the
 // board member sending it.
+// What to pick on the payment page: it offers $500 as a button, and any
+// other amount goes under Other (the sign-up form's own email says the same).
+function payNudgeAmountTip_(level, money) {
+  if (money === '$500') return 'Pick $500.';
+  if (money) return 'Tap Other and type ' + money + '.';
+  return 'Tap Other and type your ' + level + ' amount.';
+}
+
 function payNudgeEmail_(r, s) {
   var first = String(r.contact || '').trim().split(/\s+/)[0] || '';
   var level = String(r.tier || '').trim();
@@ -139,13 +147,15 @@ function payNudgeEmail_(r, s) {
   if (level) {
     lines.push('Thank you for signing up to sponsor ' + RECEIPT_ORG + ' at the ' + level + ' level' + (money ? ' (' + money + ')' : '') +
       '! We’re excited to have ' + biz + ' with us this season.');
-    lines.push('The next step is your payment. You can pay online by card or bank (ACH) on our Become a Sponsor page:\n' + s.levels +
-      '\nPick ' + level + ' and add ' + biz + ' in the comments so we can match it to you.');
+    lines.push('The next step is your payment. You can pay online by card or bank (ACH) here:\n' + s.payUrl +
+      '\n' + payNudgeAmountTip_(level, money) + ' Put ' + biz + ' in Comments so we can match it to you. ' +
+      'You’re already signed up, so there’s no need to fill out the sign-up form again.');
   } else {
     lines.push('Thank you for pledging to sponsor ' + RECEIPT_ORG + ' this season! We’re excited to have ' + biz + ' with us.' +
       (money ? ' You pledged ' + money + '.' : '') + ' The next step is picking your level and paying for it.');
-    lines.push('To pick your level and pay online by card or bank (ACH), go to our Become a Sponsor page:\n' + s.levels +
-      '\nIn the comments, add ' + biz + ' so we can match the payment to you.');
+    lines.push('Our levels are on our Become a Sponsor page:\n' + s.levels +
+      '\nOnce you’ve picked one, you can pay online by card or bank (ACH) here:\n' + s.payUrl +
+      '\nPut ' + biz + ' in Comments so we can match the payment to you.');
   }
   if (s.address) {
     lines.push('Or mail a check made payable to ' + RECEIPT_ORG + ', with ' + biz + ' on the memo line, to:\n' +
