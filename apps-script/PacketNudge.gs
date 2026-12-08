@@ -67,23 +67,19 @@ function packetNudgeRows_(today) {
   return out;
 }
 
-// One sponsor's packet reminder (Nate, Dec 3): thanks again for the
-// commitment, the packet went out and is still waiting, here's the link, and
-// once it's in their benefits start. Social posts lead for Championship and MVP.
+// One sponsor's packet reminder (Nate, Dec 8): a soft nudge. Thanks again,
+// the packet went along a while back and hasn't come back, we want the right
+// info for the site, please send it back. No sent date.
 function packetNudgeEmail_(x, link) {
   var first = String(x.contact || '').trim().split(/\s+/)[0] || '';
-  var level = String(x.tier || '').trim();
-  if (/^none/i.test(level)) level = '';
   var biz = x.company || 'your business';
   var sign = '';
   try { sign = outreachSign_(); } catch (e) { console.log('packet nudge sign: ' + e); }
-  var sentOn = Utilities.formatDate(new Date(x.sent + 'T12:00:00Z'), 'America/New_York', 'MMMM d');
   var lines = ['Hi ' + (first || biz + ' team') + ','];
-  lines.push('Thank you again for your commitment to ' + RECEIPT_ORG + ' this season! We’re so glad to have ' + biz + ' with us.');
-  lines.push('We sent your sponsor info packet on ' + sentOn + ' and haven’t seen it come back yet. It only takes about five minutes:\n' + link);
-  lines.push('Once it’s in, ' + sponsorPerks_(level) + ' can start.' +
-    (/champion|mvp/i.test(level) ? ' The packet is where we get your logo and the details for your posts.' : ''));
-  lines.push('If you’ve already sent it, thank you! Any questions, just reply here.');
+  lines.push('Thanks again for sponsoring LYBS this season!');
+  lines.push('We sent your sponsor packet along a little while back and haven’t gotten it back yet. ' +
+    'We want to make sure we have all the correct info to add you to our site and get everything set up for you.');
+  lines.push('Whenever you get a chance, could you fill it out and send it back?\n' + link);
   lines.push('Thanks!\n' + (sign || RECEIPT_ORG));
   var text = lines.join('\n\n');
   return { subject: 'Your LYBS sponsor packet', text: text, html: nudgeHtml_(text, true) };
