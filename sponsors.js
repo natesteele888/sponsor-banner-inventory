@@ -545,6 +545,7 @@
     loadOutreach(); loadFollowups();
     loadWelcome();
     loadPackets();
+    loadPlans();
     loadUpgrades();
     loadLogos(fresh);
     loadWebsite(false);
@@ -1180,6 +1181,34 @@
     }).catch(function () { /* the box stays hidden */ });
   }
 
+  // How they said they'd pay, picked on the website right after the sign-up
+  // form: Pay online, Pay later, or Check or money order (Nate, Dec 8).
+  function loadPlans() {
+    side({ action: 'sponsorPayPlans' }, function (res) {
+      if (!res || !res.ok) return;
+      S.plans = res.plans || [];
+      render();
+      if (S.current) renderSteps(S.current);
+    }).catch(function () { /* nothing shows */ });
+  }
+  // Their latest pick, matched by an email on the sheet or the business name.
+  function planFor(s) {
+    if (!s || !S.plans || !S.plans.length) return null;
+    var mails = String(s.email || '').toLowerCase().split(/[\s,;]+/).filter(function (m) { return /@/.test(m); });
+    var hit = null;
+    S.plans.forEach(function (p) {
+      var k = nameKey(p.company);
+      var byName = k && (k === s.key || (k.length >= 6 && s.key.length >= 6 && (k.indexOf(s.key) === 0 || s.key.indexOf(k) === 0)));
+      if ((p.email && mails.indexOf(p.email) >= 0) || byName) hit = p;
+    });
+    return hit;
+  }
+  var PLAN_WORDS = { 'Pay online': 'Started paying online', 'Pay later': 'Said they\'ll pay later', 'Check or money order': 'Said they\'ll mail a check or money order' };
+  function planFact(s) {
+    var p = planFor(s);
+    return p ? (PLAN_WORDS[p.plan] || p.plan) + (p.at ? ' (' + fmtDay(p.at) + ', website sign-up)' : '') : '';
+  }
+
   // A sponsor's info packet: the record of the one they sent from their
   // receipt link (when, and what kind), and its row on the Packets sheet.
   function packetFor(s) {
@@ -1796,6 +1825,7 @@
     var rc = can && st.receipt.can === 'send' ? b('rcsend', 'Send receipt', true) + b('rcmark', 'Mark as sent') : '';
     var pk = can && st.packet.can === 'send' ? b('pksend', 'Send packet', true) + b('pkmark', 'Mark as sent') : '';
     box.innerHTML = '<ul class="st-list">' + line('Paid', st.paid, pay) + line('Receipt sent', st.receipt, rc) + line('Packet sent', st.packet, pk) + '</ul>' +
+      (!st.paid.done && planFact(s) ? '<p class="st-plan">' + esc(planFact(s)) + '</p>' : '') +
       (it && it.status === 'sent' ? '<p class="st-tuck"><button class="linkish" type="button" data-st="rcview">View the receipt</button></p>' : '');
   }
   // ---------- became a sponsor ----------
@@ -2404,6 +2434,7 @@
             : isIn(s) ? stepChips(s) + (upgradeFor(s) ? facts(['Upgrade to ' + upgradeFor(s).to + ' asked, ' + fmtMoney(upgradeLeft(s, upgradeFor(s))) + ' to pay']) : '')
             : cardWho(s) + (s.walkIn ? '<div class="sub sp-walkin">Walk-in only' + (s.address ? ': ' + esc(s.address) : '') + '</div>' : '')) +
           (S.mode !== 'teams' ? cardPayWhen(s) : '') +
+          (S.mode !== 'teams' && isIn(s) && !s.paid && planFact(s) ? '<div class="sub sp-plan">' + esc(planFact(s)) + '</div>' : '') +
           (S.mode !== 'teams' ? lastContactLine(s) : '') +
           (S.mode !== 'teams' ? cardContacted(s) : '') +
           (rem && rem.k === 'sent' ? '<div class="sp-pay-next sent">Reminder sent ' + esc(fmtDay(rem.day)) + '</div>' : '') +
