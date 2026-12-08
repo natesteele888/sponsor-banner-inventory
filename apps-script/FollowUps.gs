@@ -15,8 +15,8 @@
  *   "Last follow-up" on the sheet gets the day and which follow-up it was,
  *   and it is remembered here so it is never sent twice
  *
- * Cadence (Nate, Nov 30): the first follow-up a week after the first email,
- * one more two weeks after that, then stop.
+ * Cadence: the first follow-up two weeks after the first email (Nate, Dec 8:
+ * "14 to 15 days is the sweet spot"), one more two weeks after that, then stop.
  *
  * Held (can't be picked): they wrote back to the owner's Gmail after the
  * first email (an auto-reply, a "we got your email" note, an out-of-office
@@ -30,7 +30,7 @@
  */
 
 var FOLLOWUP_PROP = 'FOLLOWUP_' + SEASON;
-var FOLLOWUP_FIRST_DAYS = 7;     // after the first email
+var FOLLOWUP_FIRST_DAYS = 14;    // after the first email (Nate, Dec 8)
 var FOLLOWUP_SECOND_DAYS = 14;   // after the first follow-up
 var FOLLOWUP_MAX = 2;
 var FOLLOWUP_DAY_MAX = 40;
@@ -221,14 +221,21 @@ function followupList(data) {
   var rows = followupRows_(), owners = [];
   rows.forEach(function (r) { if (r.owner && owners.indexOf(r.owner) < 0) owners.push(r.owner); });
   if (owner) rows = rows.filter(function (r) { return String(r.owner || '').trim().toLowerCase() === owner; });
+  var ciLog = checkinLog_();
   var items = rows.map(function (r) {
     var st = followupState_(r, log, s.review, today, false);
+    // A past sponsor someone else reached out to: the check-in (Checkin.gs).
+    var ci = null;
+    if (checkinFits_(r, st.first)) {
+      var c = checkinState_(r, ciLog, s.review, today, false, followupMail_(st.email, false));
+      ci = { due: c.due, next: c.next, from: c.from, hold: c.hold, sent: c.sent };
+    }
     return { row: st.row, company: st.company, contact: st.contact, email: st.email, owner: st.owner, greet: st.greet,
              first: st.first, n: st.n, last: st.last, next: st.next, due: st.due, hold: st.hold, replied: st.replied,
-             replyText: st.replyText, replyLink: st.replyLink };
+             replyText: st.replyText, replyLink: st.replyLink, ci: ci };
   });
   return ok({ items: items, owners: owners.sort(), owner: shownOwner, me: sponsorMe_(), linksOk: s.linksOk, batchMax: OUTREACH_BATCH_MAX,
-              dayLeft: Math.max(0, FOLLOWUP_DAY_MAX - followupSentToday_(log)), sign: String(s.sign || '').split('\n')[0] });
+              dayLeft: Math.max(0, FOLLOWUP_DAY_MAX - followupSentToday_(log)), waitDays: FOLLOWUP_FIRST_DAYS, sign: String(s.sign || '').split('\n')[0] });
 }
 
 function followupFind_(data) {
@@ -315,6 +322,7 @@ function lastContactGist_(snippet, subject, mine) {
     else if (/^thank you for sponsoring lybs$/i.test(sub)) kind = 'Payment reminder';
     else if (sub === OUTREACH_SUBJECT) kind = /^\s*re:/i.test(String(subject)) ? 'Follow-up' : 'First email';
     else if (typeof WELCOME_SUBJECT !== 'undefined' && sub === WELCOME_SUBJECT) kind = 'Welcome email';
+    else if (typeof CHECKIN_SUBJECT !== 'undefined' && sub === CHECKIN_SUBJECT) kind = 'Check-in';
   }
   if (!t) t = sub;
   if (t.length > 110) t = t.slice(0, 110).replace(/\s+\S*$/, '') + '…';
