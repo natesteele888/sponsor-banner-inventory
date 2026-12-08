@@ -2168,13 +2168,36 @@
     if (fu && fu.n) bits.push('follow-up ' + fu.n + ' sent ' + fmtDay(fu.last));
     if (fu && fu.replied) bits.push('they wrote back ' + fmtDay(fu.replied));
     else if (fu && fu.n >= 2) bits.push('both follow-ups sent');
-    else if (fu && fu.next && !fu.due) bits.push('next follow-up ' + fmtDay(fu.next));
+    else if (fu && fu.next && !fu.due && !fu.ci) bits.push('next follow-up ' + fmtDay(fu.next));
+    if (fu && fu.ci) {
+      if (fu.ci.sent) bits.push('check-in sent ' + fmtDay(fu.ci.sent));
+      else if (!(fu.ci.hold || []).length && !ciHere(s)) { var cn = ciNext(s); if (cn) bits.push('check-in ' + fmtDay(cn)); }
+    }
     return '<div class="sub sp-pay-when' + (cd ? '' : ' sp-nodate') + '">' + esc(bits.join(' · ')) + '</div>';
   }
   // His own lead, past its follow-up day, nothing holding it: the follow-up on the card.
   function fuHere(s) {
     var fu = ppFu(s);
     return stageOf(s) === 'contacted' && canEdit() && isMine(s) && !!fu && fu.due && !(fu.hold || []).length && !fu.replied ? fu : null;
+  }
+  // A past sponsor someone else reached out to (or nobody knows when), with
+  // no first email in his Gmail: a warm check-in instead of a follow-up, on
+  // anyone's lead, once it's been CI_WAIT_DAYS since the last reach-out the
+  // app knows of: his Gmail, the sheet's Contacted date, or the day it was
+  // marked contacted in the app (Nate, Dec 8).
+  var CI_WAIT_DAYS = 14;
+  function ciNext(s) {
+    var fu = ppFu(s), ci = fu && fu.ci;
+    if (!ci) return '';
+    var next = ci.next || '', cd = contactedDay(s);
+    if (cd && cd.how === 'marked on the sheet') { var n2 = dayPlus(cd.day, CI_WAIT_DAYS); if (n2 > next) next = n2; }
+    return next;
+  }
+  function ciHere(s) {
+    var fu = ppFu(s), ci = fu && fu.ci;
+    if (stageOf(s) !== 'contacted' || !canEdit() || !ci || !ci.due || ci.sent || (ci.hold || []).length) return null;
+    var next = ciNext(s);
+    return next && next > todayDay() ? null : fu;
   }
   function showFollowup(pv, s, msg) {
     var esc = A().esc, fu = ppFu(s);
@@ -2221,6 +2244,51 @@
     }).catch(function () { msg.textContent = 'Could not reach the backend. It may not have gone. Refresh before trying again.'; });
   }
 
+  // The check-in, as he'd send it: tap shows it with Send (tap twice), a
+  // 3-second hold on the card sends it with no preview. The backend checks
+  // it again either way.
+  function ciDone(btn, msg, one) {
+    var esc = A().esc;
+    msg.innerHTML = '<span class="sp-done">✓ Check-in sent to ' + esc(one.to) + '.</span>';
+    btn.hidden = true; S.ppFuAsked = false;
+  }
+  function showCheckin(pv, s, msg, btn) {
+    var esc = A().esc, fu = ppFu(s);
+    if (!fu) return;
+    msg.textContent = 'Building the preview…';
+    A().apiPost({ action: 'checkinPreview', row: fu.row, company: fu.company }).then(function (res) {
+      msg.textContent = res.ok ? '' : (res.error || 'Could not build the preview.');
+      if (!res.ok) return;
+      var said = framePane(pv, res.subject, res.html, '<button class="btn small primary" type="button" data-pv="send">Send</button>',
+        '<p class="hint rc-pv-to">Check-in for a past sponsor. Goes to ' + esc(res.to) + ' from your Gmail, only when you tap Send.</p>');
+      var sendBtn = pv.querySelector('[data-pv="send"]');
+      var reset = function () { sendBtn.disabled = false; delete sendBtn.dataset.armed; sendBtn.textContent = 'Send'; };
+      sendBtn.addEventListener('click', function () {
+        if (!sendBtn.dataset.armed) {
+          sendBtn.dataset.armed = '1'; sendBtn.textContent = 'Tap again to send to ' + res.to;
+          setTimeout(function () { if (sendBtn.isConnected && !sendBtn.disabled) reset(); }, 6000);
+          return;
+        }
+        sendBtn.disabled = true; said.textContent = 'Sending…';
+        A().apiPost({ action: 'checkinSend', row: fu.row, company: fu.company, email: fu.email }).then(function (r) {
+          if (!r.ok) { reset(); said.textContent = r.error || 'That did not go through.'; return; }
+          said.innerHTML = '<span class="sp-done">✓ Check-in sent to ' + esc(r.to) + '.</span>';
+          sendBtn.hidden = true; if (btn) btn.hidden = true; S.ppFuAsked = false;
+        }).catch(function () { reset(); said.textContent = 'Could not reach the backend. It may not have gone. Refresh before trying again.'; });
+      });
+      if (pv.scrollIntoView) pv.scrollIntoView({ block: 'nearest' });
+    }).catch(function () { msg.textContent = 'Could not reach the backend. Try again.'; });
+  }
+  function holdSendCheckin(btn, s, msg) {
+    var fu = ppFu(s);
+    if (!fu || btn.disabled) return;
+    btn.disabled = true; msg.textContent = 'Sending…';
+    A().apiPost({ action: 'checkinSend', row: fu.row, company: fu.company, email: fu.email }).then(function (r) {
+      if (!r.ok) { btn.disabled = false; msg.textContent = r.error || 'That did not go through.'; return; }
+      ciDone(btn, msg, r);
+    }).catch(function () { msg.textContent = 'Could not reach the backend. It may not have gone. Refresh before trying again.'; });
+  }
+
   // A card's reminder: 'due' (bell, top of its section) or 'sent' (reached
   // out to inside the waiting window, so it sits in "Reminder sent" at the
   // bottom of its section with no button). Null for anything else. (Nate, Dec 3)
@@ -2243,8 +2311,9 @@
       return pk.last ? { k: 'sent', day: pk.last } : null;
     }
     if (stg === 'contacted') {
-      if (fuHere(s)) return { k: 'due' };
+      if (fuHere(s) || ciHere(s)) return { k: 'due' };
       var fu = ppFu(s);
+      if (fu && fu.ci && fu.ci.sent) return { k: 'sent', day: fu.ci.sent };
       return fu && fu.n && fu.last && !fu.replied && fu.n < 2 ? { k: 'sent', day: fu.last } : null;
     }
     return null;
@@ -2387,7 +2456,8 @@
       var rem = remState(s);
       var nudgeKind = S.mode !== 'teams' && canEdit() && !!payNudgeStatus(s) && payNudgeStatus(s).state === 'ready' && !(rem && rem.k === 'sent') ? 'pay' : pkn && pkn.due ? 'packet' : '';
       var fuOne = S.mode !== 'teams' ? fuHere(s) : null;
-      var nudgeHere = !!nudgeKind || !!fuOne;
+      var ciOne = S.mode !== 'teams' && !fuOne ? ciHere(s) : null;
+      var nudgeHere = !!nudgeKind || !!fuOne || !!ciOne;
       var payHere = S.mode !== 'teams' && canEdit() && !!st0 && !st0.paid.done && isIn(s);
       var rcHere = S.mode !== 'teams' && canEdit() && !!st0 && st0.paid.done && !st0.packet.done;
       return '<li class="banner-card season-card' + (rem && rem.k === 'due' ? ' sp-due' : '') + '" role="button" tabindex="0" data-row="' + s.row + '"' +
@@ -2411,6 +2481,8 @@
           (nudgeHere || payHere || rcHere ? '<div class="sp-card-acts">' + (nudgeKind ? cardPayNudge(s, nudgeKind) : '') +
             (fuOne ? '<div class="sp-card-rc sp-card-fu"><button class="btn small primary" type="button" data-card-fu="' + s.row + '" title="Tap to preview. Hold 3 seconds to send.">Follow-up ' + (fuOne.n + 1) + '</button>' +
               '<span class="hint fu-hold-hint">Tap to preview, hold to send</span><div class="rc-msg" role="status"></div></div>' : '') +
+            (ciOne ? '<div class="sp-card-rc sp-card-fu sp-card-ci"><button class="btn small primary" type="button" data-card-ci="' + s.row + '" title="Tap to preview. Hold 3 seconds to send.">Check-in</button>' +
+              '<span class="hint fu-hold-hint">Past sponsor. Tap to preview, hold to send</span><div class="rc-msg" role="status"></div></div>' : '') +
             (payHere ? '<div class="sp-card-rc sp-card-paid"><button class="btn small" type="button" data-card-paid="' + s.row + '">Mark paid</button><div class="rc-msg" role="status"></div></div>' : '') +
             (rcHere ? cardReceipt(s) : '') + '</div>' : '') +
         '</div>' +
@@ -2493,6 +2565,13 @@
       [box, pane].forEach(function (el) {
         if (el) ['click', 'keydown'].forEach(function (ev) { el.addEventListener(ev, function (e) { e.stopPropagation(); }); });
       });
+      var ciBtn = box.querySelector('button[data-card-ci]');
+      if (ciBtn) {
+        var cs = sponsorAt(ciBtn.dataset.cardCi);
+        if (cs && pane) holdable(ciBtn, null, function () { holdSendCheckin(ciBtn, cs, box.querySelector('.rc-msg')); },
+          { ms: FU_HOLD_MS, holding: 'Keep holding to send…', tap: function () { showCheckin(rowPreview(pane), cs, box.querySelector('.rc-msg'), ciBtn); } });
+        return;
+      }
       var btn = box.querySelector('button[data-card-fu]'), s = sponsorAt(btn.dataset.cardFu);
       // Tap: the preview, sent from there as before. Hold 3 seconds: sent
       // straight away, the hold being his send (Nate, Dec 8).
@@ -3535,8 +3614,8 @@
 
   // ---------- follow-ups ----------
   // A second note to businesses that got the first outreach email and never
-  // answered: a week after it, once more two weeks later, then stop (Nate,
-  // Nov 30). Only the script owner sees it, since it reads their Gmail and
+  // answered: two weeks after it, once more two weeks later, then stop (Nate,
+  // Dec 8: "14 to 15 days is the sweet spot"). Only the script owner sees it, since it reads their Gmail and
   // sends from it as a reply in the same conversation. Shows the signed-in
   // person's own rows first. Tick up to a batch, preview, Send twice.
 
@@ -3619,7 +3698,7 @@
     };
     var n = fuPicked().length;
     box.innerHTML = '<h3>Follow-ups · ' + by.ready.length + ' due</h3>' +
-      '<p class="hint">A short second note to businesses that got your first email and haven’t answered: a week after it, once more two weeks later, then it stops. ' +
+      '<p class="hint">A short second note to businesses that got your first email and haven’t answered: two weeks after it, once more two weeks later, then it stops. ' +
         'Each goes from your Gmail as a reply in the same conversation, signed ' + esc(F.sign || 'by you') + '. Anyone who wrote back is held so you can answer them yourself. ' +
         'Nothing goes out until you tap Send twice. Sent ones get Last follow-up on the sheet.</p>' +
       (F.linksOk ? '' : '<p class="or-flag hold">The sponsor page and sign-up links aren’t set, so nothing can go out.</p>') +

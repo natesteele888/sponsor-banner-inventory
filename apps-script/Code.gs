@@ -190,6 +190,8 @@ function route_(action, data) {
     if (action === 'followupList') return followupList(data);
     if (action === 'followupPreview') return followupPreview(data);
     if (action === 'followupSend') return followupSend(data);
+    if (action === 'checkinPreview') return checkinPreview(data);
+    if (action === 'checkinSend') return checkinSend(data);
     if (action === 'sponsorLastContact') return sponsorLastContact(data);
     if (action === 'sponsorCameIn') return sponsorCameIn(data);
     if (action === 'allowSent') return allowSent(data);
