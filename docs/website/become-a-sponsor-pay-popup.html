@@ -9,6 +9,11 @@
        Step 3  Pay now online: the league's donation page in the same pop-up, with
                their email, the amount and "<business>, <level> sponsorship" in
                Comments already filled in. Check or later: what to do next.
+     Once they've signed up, the sign-up form never shows again in that pop-up:
+     going back, closing and reopening, or coming back to the page later (for a
+     day, on the same phone or computer) all land on "how would you like to pay?",
+     with a small "different business?" link to start a new sign-up on purpose.
+     That memory (business, email, level, pick) stays on their own device only.
      If anything about the pop-up can't run, the link works as it always did.
      The snippet itself keeps nothing; add ?lybstest to the page address to walk
      through it without saving a pick. -->
@@ -84,6 +89,21 @@
   var note = document.getElementById('lybs-pay-note'), s2 = document.getElementById('lybs-pay-s2'), s3 = document.getElementById('lybs-pay-s3');
   var pick = document.getElementById('lybs-pay-pick'), box = pop.querySelector('.box'), foot = document.getElementById('lybs-pay-foot');
   var st = { step: 0, level: '', biz: '', email: '', submitted: false, plan: '' };
+
+  // Their sign-up, remembered on their own device for a day, so the form is
+  // never shown to them twice by mistake. Test runs (?lybstest) use their own key.
+  var KEY = TEST ? 'lybsSponsorSignupTest' : 'lybsSponsorSignup', KEEP = 24 * 3600 * 1000;
+  function remember() {
+    try { localStorage.setItem(KEY, JSON.stringify({ biz: st.biz, email: st.email, level: st.level, plan: st.plan, at: Date.now() })); } catch (e) { }
+  }
+  function recall() {
+    try {
+      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (o && o.at && Date.now() - o.at < KEEP) return o;
+    } catch (e) { }
+    return null;
+  }
+  function forget() { try { localStorage.removeItem(KEY); } catch (e) { } }
 
   // The level from the button they tapped: "CHOOSE MVP" -> "MVP".
   function levelOf(a) {
@@ -216,6 +236,7 @@
   // Save their pick for the board. Quiet: if it can't be saved, they still go on.
   function savePlan(choice) {
     st.plan = choice;
+    remember();
     if (TEST) return;
     try {
       fetch(PLAN_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain' },
@@ -226,6 +247,8 @@
   // Step 2: right after they sign up, in their face: how would you like to pay?
   function toPick() {
     st.step = 2;
+    st.submitted = true;
+    remember();
     clearInterval(watch);
     title.textContent = 'Step 2 of 3: Payment';
     sub.textContent = 'How would you like to pay?';
@@ -237,11 +260,14 @@
     var amt = money(amountOf(st.level));
     var what = (st.level ? st.level + ' sponsorship' : 'sponsorship') + (amt ? ' (' + amt + ')' : '');
     pick.innerHTML =
-      '<h2>Last step: your payment</h2>' +
-      '<p>Thank you' + (st.biz ? ', ' + esc(st.biz) : '') + '! How would you like to pay for your ' + esc(what) + '?</p>' +
+      (st.again ? '<h2>You\'re already signed up</h2>' +
+        '<p>Thank you' + (st.biz ? ', ' + esc(st.biz) : '') + '! No need to fill in the form again. How would you like to pay for your ' + esc(what) + '?</p>'
+      : '<h2>Last step: your payment</h2>' +
+        '<p>Thank you' + (st.biz ? ', ' + esc(st.biz) : '') + '! How would you like to pay for your ' + esc(what) + '?</p>') +
       '<button type="button" class="opt main" data-plan="online"><b>Pay now online</b><span>Card or bank (ACH). ' + (amt ? 'Your ' + amt + ' is filled in.' : 'Type any amount you like.') + '</span></button>' +
       '<button type="button" class="opt" data-plan="check"><b>I\'ll mail a check or money order</b><span>We\'ll watch for it in the mail.</span></button>' +
-      '<button type="button" class="opt" data-plan="later"><b>I\'ll pay later</b><span>We\'ll email you the payment link.</span></button>';
+      '<button type="button" class="opt" data-plan="later"><b>I\'ll pay later</b><span>We\'ll email you the payment link.</span></button>' +
+      (st.again ? '<p style="font-size:13.5px;color:#4a5578">Signing up a different business? <button type="button" class="linkbtn" data-plan="new">Start a new sign-up</button></p>' : '');
     pick.classList.add('on');
   }
 
@@ -303,6 +329,7 @@
     if (!b) return;
     var p = b.getAttribute('data-plan');
     if (p === 'online') toPay(); else if (p === 'check') toCheck(); else if (p === 'later') toLater();
+    else if (p === 'new') { forget(); warned = false; open(st.level, true); }
   }
   pick.addEventListener('click', onPlanClick);
   foot.addEventListener('click', onPlanClick);
@@ -312,11 +339,15 @@
     if (!d) return;
     tidy(d);
     var path = (frame.contentWindow.location.pathname || '');
+    // Back on the sign-up form after signing up (a back swipe or the form's own
+    // links): never show it again, go to the payment choices instead.
+    if (path.indexOf(FORM) === 0 && st.submitted && st.step > 1) return toPick();
     if (path.indexOf(FORM) === 0) onFormPage(d);
     else if (path.indexOf(PAY) === 0) setTimeout(function () { onPayPage(d); }, 150);
   }
 
-  function open(level) {
+  function open(level, fresh) {
+    var prev = fresh ? null : recall();
     st = { step: 1, level: level, biz: '', email: '', submitted: false, plan: '' };
     title.textContent = 'Step 1 of 3: Sign up';
     sub.textContent = 'Tell us about your business.';
@@ -328,10 +359,15 @@
     box.classList.remove('picking');
     foot.innerHTML = FOOT;
     foot.style.display = '';
-    setFrame(FORM);
     pop.classList.add('on');
     document.documentElement.style.overflow = 'hidden';
     document.documentElement.classList.add('lybs-pay-open');
+    // Already signed up on this device today: straight to how to pay.
+    if (prev) {
+      st = { step: 1, level: prev.level || level, biz: prev.biz || '', email: prev.email || '', submitted: true, plan: '', again: true };
+      return toPick();
+    }
+    setFrame(FORM);
   }
   function close() {
     // Signed up but no pick yet, or on the payment page: say once where to pay.
