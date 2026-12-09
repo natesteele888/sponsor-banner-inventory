@@ -92,18 +92,34 @@
 
   // Their sign-up, remembered on their own device for a day, so the form is
   // never shown to them twice by mistake. Test runs (?lybstest) use their own key.
-  var KEY = TEST ? 'lybsSponsorSignupTest' : 'lybsSponsorSignup', KEEP = 24 * 3600 * 1000;
+  // Kept in the page too, and in this tab's storage when the browser's own
+  // storage for the site is full, so it holds at least until they leave.
+  var KEY = TEST ? 'lybsSponsorSignupTest' : 'lybsSponsorSignup', KEEP = 24 * 3600 * 1000, mem = null;
+  function stores() {
+    var out = [];
+    try { out.push(window.localStorage); } catch (e) { }
+    try { out.push(window.sessionStorage); } catch (e) { }
+    return out;
+  }
   function remember() {
-    try { localStorage.setItem(KEY, JSON.stringify({ biz: st.biz, email: st.email, level: st.level, plan: st.plan, at: Date.now() })); } catch (e) { }
+    mem = { biz: st.biz, email: st.email, level: st.level, plan: st.plan, at: Date.now() };
+    var v = JSON.stringify(mem);
+    stores().forEach(function (s) { try { s.setItem(KEY, v); } catch (e) { } });
   }
   function recall() {
-    try {
-      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (o && o.at && Date.now() - o.at < KEEP) return o;
-    } catch (e) { }
-    return null;
+    var best = mem;
+    stores().forEach(function (s) {
+      try {
+        var o = JSON.parse(s.getItem(KEY) || 'null');
+        if (o && o.at && (!best || o.at > best.at)) best = o;
+      } catch (e) { }
+    });
+    return best && best.at && Date.now() - best.at < KEEP ? best : null;
   }
-  function forget() { try { localStorage.removeItem(KEY); } catch (e) { } }
+  function forget() {
+    mem = null;
+    stores().forEach(function (s) { try { s.removeItem(KEY); } catch (e) { } });
+  }
 
   // The level from the button they tapped: "CHOOSE MVP" -> "MVP".
   function levelOf(a) {
