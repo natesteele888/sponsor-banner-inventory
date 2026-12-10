@@ -20,7 +20,8 @@
  *
  * Checks, per row, every time the list is read and again right before send:
  *   held (can't be picked): no email, an address that isn't one, no business
- *     name, already emailed from here, said no, walk-in only, or the league's
+ *     name, already emailed from here, said no, marked do not contact (kept
+ *     across seasons), walk-in only, or the league’s
  *     links aren't set
  *   needs a look (unticked until someone ticks it): the contact's name doesn't
  *     match the address (a books person or front desk can be right, so it is
@@ -83,6 +84,26 @@ function outreachReviewSet_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(OUTREACH_REVIEW_PROP) || '{}') || {}; }
   catch (e) { return {}; }
 }
+// Do not contact (Nate, Dec 10): a business that said no because it
+// sponsors somewhere else or doesn't want to. Nothing goes to it from here
+// (outreach, follow-ups, reminders), this season or any later one, until
+// someone puts it back. Kept by company name with no season in the key, so it
+// carries over to next year's sheet. A row whose Notes start with
+// "Do not contact" counts too, so the board can mark one on the sheet itself.
+var DNC_PROP = 'SPONSOR_DO_NOT_CONTACT';
+var dncCache_ = null;
+function doNotContactSet_() {
+  if (dncCache_) return dncCache_;
+  try { dncCache_ = JSON.parse(PropertiesService.getScriptProperties().getProperty(DNC_PROP) || '{}') || {}; }
+  catch (e) { dncCache_ = {}; }
+  return dncCache_;
+}
+function dncByNote_(notes) { return /^\s*do not contact\b/i.test(String(notes || '')); }
+function isDoNotContact_(r) {
+  return !!(r && (doNotContactSet_()[companyKey_(r.company)] || dncByNote_(r.notes)));
+}
+var DNC_HOLD = 'Do not contact: they said no. This stays for next season too.';
+
 function outreachSentToday_(log) {
   var today = dayOf_(new Date());
   return Object.keys(log).filter(function (k) { return log[k] && log[k].at === today; }).length;
@@ -194,7 +215,7 @@ function outreachRows_() {
   var c = { company: col(/^(company|business)/), contact: col(/^contact$/), email: col(/^email/), status: col(/^status$/),
             owner: col(/^lybs owner/), contacted: col(/^contacted/), walk: col(/^walk-?in/), paid: col(/^paid/),
             tier: col(new RegExp('^tier selected ' + SEASON)), prevTier: col(new RegExp('^tier selected ' + (Number(SEASON) - 1))),
-            past: col(/^has sponsored in past/) };
+            past: col(/^has sponsored in past/), notes: col(/^notes?$/) };
   if (c.company < 0 || c.email < 0) return [];
   var get = function (r, k) { return c[k] < 0 ? '' : String(r.cells[c[k]] || '').trim(); };
   var out = [];
@@ -203,7 +224,8 @@ function outreachRows_() {
     if (!company) return;
     out.push({ row: r.row, company: company, contact: get(r, 'contact'), emailCell: get(r, 'email'),
                status: get(r, 'status'), owner: get(r, 'owner'), contacted: get(r, 'contacted'),
-               walk: get(r, 'walk'), paid: get(r, 'paid'), tier: get(r, 'tier'), prevTier: get(r, 'prevTier'), past: get(r, 'past') });
+               walk: get(r, 'walk'), paid: get(r, 'paid'), tier: get(r, 'tier'), prevTier: get(r, 'prevTier'), past: get(r, 'past'),
+               notes: get(r, 'notes') });
   });
   return out;
 }
@@ -219,6 +241,7 @@ function outreachCandidate_(r) {
 // Checks for one row. all: every candidate row (for repeated addresses).
 function outreachCheck_(r, all, log, s) {
   var hold = [], look = [];
+  if (isDoNotContact_(r)) hold.push(DNC_HOLD);
   if ((s.review || {})[companyKey_(r.company)]) hold.push('Set aside for review. Put it back in outreach first.');
   var email = firstEmail_(r.emailCell);
   var found = String(r.emailCell || '').match(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g) || [];
@@ -274,13 +297,19 @@ function outreachHtml_(text) {
 function outreachList() {
   if (!canEditSponsors_()) return fail('Only the sponsorship editors can send outreach.');
   var s = outreachSettings_(), log = outreachLog_(), rev = s.review;
-  var all = outreachRows_().filter(outreachCandidate_);
-  var items = all.map(function (r) {
+  var rows = outreachRows_(), all = rows.filter(outreachCandidate_), dnc = doNotContactSet_();
+  // Businesses marked do not contact show too, whatever their Status, so
+  // they can be seen and put back.
+  var shown = rows.filter(function (r) { return outreachCandidate_(r) || isDoNotContact_(r); });
+  var items = shown.map(function (r) {
     var ck = outreachCheck_(r, all, log, s), sent = log[companyKey_(r.company)] || null;
-    var setAside = !!rev[companyKey_(r.company)];
+    var no = isDoNotContact_(r), mark = dnc[companyKey_(r.company)] || null;
+    var setAside = !no && !!rev[companyKey_(r.company)];
+    var hold = ck.hold.filter(function (t) { return t !== DNC_HOLD && !/^Set aside for review/.test(t); });
     return { row: r.row, company: r.company, contact: r.contact, email: ck.email, status: r.status || 'Not contacted',
              owner: r.owner, greet: outreachGreet_(r), past: outreachWhen_(r), review: setAside,
-             hold: setAside ? ck.hold.slice(1) : ck.hold, look: ck.look,
+             dnc: no ? { at: mark ? mark.at : '', why: mark ? mark.why || '' : '', sheet: !mark } : null,
+             hold: hold, look: ck.look,
              sent: sent ? { at: sent.at, by: sent.by } : null };
   });
   return ok({ items: items, senders: outreachSenders_(), packet: !!s.packetFile, linksOk: s.linksOk,
@@ -380,6 +409,34 @@ function outreachReview(data) {
     else rev[k] = { at: dayOf_(new Date()), by: String(WHO && WHO.email || '') };
     PropertiesService.getScriptProperties().setProperty(OUTREACH_REVIEW_PROP, JSON.stringify(rev));
     return ok({ message: data.undo === true ? f.r.company + ' is back in outreach.' : f.r.company + ' is set aside for review.' });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Mark a business do not contact, or put it back. Sends nothing and leaves
+// the sheet alone. Works on any row, whatever its Status.
+// data: { row, company, why, undo }
+function outreachDoNotContact(data) {
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can change outreach.');
+  if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  var row = Number(data && data.row);
+  var r = outreachRows_().filter(function (x) { return x.row === row; })[0];
+  if (!r || companyKey_(r.company) !== companyKey_(data.company)) return fail('That row changed on the sheet. Refresh the list.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return fail('Busy. Try again in a moment.');
+  try {
+    dncCache_ = null;
+    var set = doNotContactSet_(), k = companyKey_(r.company);
+    if (data.undo === true) {
+      delete set[k];
+      if (dncByNote_(r.notes)) return fail('The Notes for ' + r.company + ' on the sheet start with "Do not contact". Take that out of the Notes to put them back.');
+    } else {
+      set[k] = { at: dayOf_(new Date()), by: String(WHO && WHO.email || ''), why: String(data.why || '').replace(/\s+/g, ' ').trim().slice(0, 140) };
+    }
+    PropertiesService.getScriptProperties().setProperty(DNC_PROP, JSON.stringify(set));
+    dncCache_ = set;
+    return ok({ message: data.undo === true ? r.company + ' is back in outreach.' : r.company + ' is marked do not contact, this season and next.' });
   } finally {
     lock.releaseLock();
   }
