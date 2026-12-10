@@ -273,6 +273,8 @@
     $('greet').innerHTML = 'Thank you, <b class="greet-co">' + esc(res.company) + '</b>!<br>Please send us your info by ' + esc(res.deadline) + '.' +
       (res.sent ? ' We already have your info; sending again adds an update.' : '');
     if (res.contactName && !$('contactName').value) $('contactName').value = res.contactName.replace(/^(manager|owner)\s*:\s*/i, '');
+    if (res.contactEmail && !$('contactEmail').value) $('contactEmail').value = res.contactEmail;
+    if (res.contactPhone && !$('contactPhone').value) $('contactPhone').value = res.contactPhone;
     if (!$('business').value) $('business').value = res.company;
     $('sameBox').classList.toggle('hidden', !res.lastYear);
     $('jerseyName').placeholder = res.company;

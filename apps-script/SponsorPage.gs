@@ -29,7 +29,8 @@
  * the link from the sponsor's card in the app (sponsorPacketLink).
  *
  * This door has no sign-in: the token in the link is the key, and it shows
- * that one sponsor's business, contact name, level and amount, nothing else.
+ * that one sponsor's business, contact name, email, phone, level and amount,
+ * nothing else.
  * It never writes to the sponsor sheet; only the board's own Record a
  * payment does. No sheet id, token, sponsor, price list or link beyond the
  * app's own page is written in this public file.
@@ -196,13 +197,14 @@ function pageRecQuick_(token) {
 }
 
 // boardRowsGen_ and forgetBoardRows_ live in Edits.gs, next to the writes.
-function boardRowsFrom_(tab, withEmail) {
+function boardRowsFrom_(tab) {
   var head = tab.headers.map(function (h) { return String(h).toLowerCase(); });
   var col = function (re) { for (var i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
   var c = { company: col(/^(company|business)/), contact: col(/^contact$/), amount: col(/^amount/), paid: col(/^paid\??$/),
             how: col(/^(paid how|payment method|paid by)/), notes: col(/^notes?$/),
             tier: col(new RegExp('^tier selected ' + SEASON)),
-            prevTier: col(new RegExp('^tier selected ' + PREV_SEASON)), past: col(/^has sponsored in past/), email: col(/^email/) };
+            prevTier: col(new RegExp('^tier selected ' + PREV_SEASON)), past: col(/^has sponsored in past/), email: col(/^email/),
+            phone: col(/^phone/) };
   if (c.tier < 0) c.tier = col(/^tier/);
   if (c.company < 0) return null;
   var get = function (r, k) { return c[k] < 0 ? '' : String(r.cells[c[k]] || '').trim(); };
@@ -217,19 +219,21 @@ function boardRowsFrom_(tab, withEmail) {
     // sponsor can keep what we already have from last year.
     if (isYes_(map[key].paid) || map[key].inKind) {
       map[key].prevTier = get(r, 'prevTier'); map[key].past = isYes_(get(r, 'past'));
-      // Only whether an email is on file. The address itself is read live,
-      // on the server, when a returning sponsor keeps last year's info in
-      // one tap (onFileEmail_); it is never cached or sent to the page.
+      // The email and phone on file, so their packet opens with them filled
+      // in (sponsorPageGet). Only that sponsor's own page gets them, behind
+      // its private link; the "Keep last year's info" tap still reads the
+      // email live (onFileEmail_). Paid rows only, like everything here.
       var mail = firstEmail_(get(r, 'email'));
       map[key].hasEmail = !!mail;
-      if (withEmail) map[key].email = mail;
+      map[key].email = mail;
+      map[key].phone = get(r, 'phone').slice(0, 60);
     }
   });
   return map;
 }
 // The app's own read of the board sheet keeps the map fresh (sponsorBook).
 function cacheBoardRows_(tab) {
-  try { var map = tab && boardRowsFrom_(tab); if (map) pageCache_().put('spBoard_' + boardRowsGen_(), JSON.stringify(map), BOARD_ROWS_TTL); } catch (e) { }
+  try { var map = tab && boardRowsFrom_(tab); if (map) pageCache_().put('spBoard2_' + boardRowsGen_(), JSON.stringify(map), BOARD_ROWS_TTL); } catch (e) { }
 }
 
 // ---------- the sponsor's row on the board's sheet (read only here) ----------
@@ -237,14 +241,16 @@ function cacheBoardRows_(tab) {
 // The email on the board's sheet for one sponsor, read live. Server side only.
 function onFileEmail_(company) {
   var ss = sponsorSpreadsheet_(), tab = bookTab_(ss, sponsorTabName_(ss));
-  var map = tab && boardRowsFrom_(tab, true);
+  var map = tab && boardRowsFrom_(tab);
   var hit = map && map[companyKey_(company)];
   return (hit && hit.email) || '';
 }
 
 function boardSponsorRow_(key, fresh) {
   if (!fresh) {
-    try { var hit = pageCache_().get('spBoard_' + boardRowsGen_()); if (hit) return JSON.parse(hit)[key] || null; } catch (e) { }
+    // spBoard2_: the key changed when email and phone joined the map, so an
+    // older cached copy without them is never read.
+    try { var hit = pageCache_().get('spBoard2_' + boardRowsGen_()); if (hit) return JSON.parse(hit)[key] || null; } catch (e) { }
   }
   var ss = sponsorSpreadsheet_(), tab = bookTab_(ss, sponsorTabName_(ss));
   if (!tab) return null;
@@ -317,6 +323,8 @@ function sponsorPageGet(data) {
   var last = lastYearLevel_(st.levels, st.row);
   return ok({
     season: SEASON, company: st.row.company, contactName: st.row.contact, deadline: INFO_DEADLINE,
+    // What the board's sheet already has for them, to fill the form in.
+    contactEmail: st.row.email || '', contactPhone: st.row.phone || '',
     // Returning sponsor: what last season's level had, for "Same as last year".
     // contact: we have a name and email on file, so "Keep last year's info"
     // can send in one tap with nothing typed.
