@@ -123,7 +123,7 @@ function nudgeRows_(round) {
   var head = tab.headers.map(function (h) { return h.toLowerCase(); });
   var col = function (re) { for (var i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
   var c = { company: col(/^(company|business)/), contact: col(/^contact$/), email: col(/^email/), contacted: col(/^contacted/), paid: col(/^paid/),
-            status: col(/^status$/) };
+            status: col(/^status$/), notes: col(/^notes?$/) };
   if (c.company < 0 || c.email < 0 || c.contacted < 0) return [];
   var get = function (r, k) { return c[k] < 0 ? '' : String(r.cells[c[k]] || '').trim(); };
   var done = round ? (nudgeLog_()[round.date] || {}) : {};
@@ -133,6 +133,8 @@ function nudgeRows_(round) {
     if (!row.company || !row.email || contactedState_(get(r, 'contacted')) !== 'yes' || isYes_(get(r, 'paid'))) return;
     // On the board's sheet a typed Status says it too: no nudge after a no or a payment.
     if (/^(paid|not sponsoring)$/i.test(get(r, 'status'))) return;
+    // Marked do not contact (Outreach.gs): nothing goes to them.
+    if (isDoNotContact_({ company: row.company, notes: get(r, 'notes') })) return;
     // Signed up and not paid: they get the payment nudge instead (PayNudge.gs).
     if (/^signed up/i.test(get(r, 'status'))) return;
     row.key = companyKey_(row.company) + '|' + row.email.toLowerCase();

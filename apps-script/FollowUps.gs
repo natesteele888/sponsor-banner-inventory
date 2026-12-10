@@ -147,6 +147,7 @@ function followupState_(r, log, rev, today, fresh) {
   var st = { row: r.row, company: r.company, biz: outreachBizName_(r) || r.company, contact: r.contact, email: email, owner: r.owner, greet: outreachGreet_(r),
              first: mail.first, replied: mail.replied, replyText: mail.replyText, replyLink: gmailThreadUrl_(mail.replyThread), n: past.length, last: past.length ? past[past.length - 1].at : '',
              thread: mail.thread, firstId: mail.firstId, hold: [], due: false, next: '' };
+  if (isDoNotContact_(r)) st.hold.push(DNC_HOLD);
   if (rev[key]) st.hold.push('Set aside for review.');
   if (mail.error) st.hold.push(mail.error);
   else if (!mail.first) st.hold.push('No first email to ' + email + ' in your sent mail.');
