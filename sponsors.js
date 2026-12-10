@@ -2927,12 +2927,13 @@
   function shownName(n) { var b = String(n || '').replace(/\s*\([^)]*\)/g, ' ').replace(/\s{2,}/g, ' ').trim(); return b || String(n || ''); }
   // Not contacted, has an email, nothing holding it, not sent: ready to go.
   var OR_READY = '__ready';
-  function orReady(i) { return i.status === 'Not contacted' && !!i.email && !i.hold.length && !i.sent && !i.review; }
+  function orReady(i) { return i.status === 'Not contacted' && !!i.email && !i.hold.length && !i.sent && !i.review && !i.dnc; }
   // Which group a row sits in (Nate, Nov 22): ready ones on top as the next
   // batch, then ones that need a look, then what's already gone; anything that
   // can't be sent goes to Needs attention at the end, and businesses set aside
   // go to For review at the very bottom.
   function orGroup(i) {
+    if (i.dnc) return 'dnc';
     if (i.sent) return 'sent';
     if (i.review) return 'review';
     if (!i.email || i.hold.length) return 'attn';
@@ -2943,7 +2944,7 @@
     var O = S.outreach, f = S.orFilter || { status: 'Not contacted', owner: '' };
     return O.items.filter(function (i) {
       if (f.status === OR_READY) { if (!orReady(i)) return false; }
-      else if (f.status && i.status !== f.status && !i.review) return false;
+      else if (f.status && i.status !== f.status && !i.review && !i.dnc) return false;
       if (f.owner === '-') return !i.owner;
       if (f.owner && i.owner !== f.owner) return false;
       return true;
@@ -2951,7 +2952,7 @@
   }
   function orPicked() {
     var O = S.outreach;
-    return O.items.filter(function (i) { return O.picked[orKey(i)] && !i.hold.length && !i.sent && !i.review && !!i.email; });
+    return O.items.filter(function (i) { return O.picked[orKey(i)] && !i.hold.length && !i.sent && !i.review && !i.dnc && !!i.email; });
   }
   function orSender() {
     var O = S.outreach, ok = O.senders.filter(function (x) { return x.ok; });
@@ -2963,14 +2964,19 @@
     var O = S.outreach, esc = A().esc, k = orKey(i), g = orGroup(i);
     var can = g === 'ready' || g === 'look', on = can && !!O.picked[orKey(i)];
     var tuck = [];
-    if (!i.sent) tuck.push(i.review ? '<button class="linkish" type="button" data-or="unreview">Back to outreach</button>'
-                                    : '<button class="linkish" type="button" data-or="review">Set aside for review</button>');
+    if (i.dnc) tuck.push('<button class="linkish" type="button" data-or="undnc">Back to outreach</button>');
+    else {
+      if (!i.sent) tuck.push(i.review ? '<button class="linkish" type="button" data-or="unreview">Back to outreach</button>'
+                                      : '<button class="linkish" type="button" data-or="review">Set aside for review</button>');
+      tuck.push('<button class="linkish" type="button" data-or="dnc">Do not contact</button>');
+    }
     return '<li class="or-item" data-k="' + esc(k) + '"><div class="or-row">' +
       (oneByOne ? '' : can ? '<input type="checkbox" aria-label="Send to ' + esc(shownName(i.company)) + '"' + (on ? ' checked' : '') + '>' : '') +
       '<div class="or-main"><b>' + esc(shownName(i.company)) + '</b>' +
       '<div class="or-to">' + (i.email ? 'To ' + esc(i.email) : 'No email') + ' · Hi ' + esc(i.greet) + ',' + (i.past === 'last' ? ' · sponsored last season' : i.past ? ' · past sponsor' : '') + (i.owner ? ' · ' + esc(i.owner) : '') + '</div>' +
       (i.sent ? '<p class="or-flag">Emailed ' + esc(fmtDay(i.sent.at)) + '.</p>' : '') +
-      (g === 'review' ? '' : i.hold.map(function (t) { return '<p class="or-flag hold">' + esc(t) + '</p>'; }).join('')) +
+      (i.dnc ? '<p class="or-flag hold">Do not contact' + (i.dnc.at ? ' since ' + esc(fmtDay(i.dnc.at)) : i.dnc.sheet ? ' (Notes on the sheet)' : '') + (i.dnc.why ? ': ' + esc(i.dnc.why) : '') + '.</p>' : '') +
+      (g === 'review' || g === 'dnc' ? '' : i.hold.map(function (t) { return '<p class="or-flag hold">' + esc(t) + '</p>'; }).join('')) +
       (g === 'look' || g === 'review' ? i.look.map(function (t) { return '<p class="or-flag look">Look: ' + esc(t) + '</p>'; }).join('') : '') +
       '</div>' + (can ? '<button class="btn small" type="button" data-or="preview">Preview</button>' : '') +
       '</div>' + (oneByOne && can && O.linksOk ? '<div class="rc-acts">' + (S.orOpen && S.orOpen[k]
@@ -2981,7 +2987,7 @@
       '<div class="rc-preview hidden"></div></li>';
   }
   function orGroups(shown, oneByOne, lim) {
-    var O = S.outreach, by = { ready: [], look: [], sent: [], attn: [], review: [] };
+    var O = S.outreach, by = { ready: [], look: [], sent: [], attn: [], review: [], dnc: [] };
     shown.forEach(function (i) { by[orGroup(i)].push(i); });
     var list = function (rows) { return '<ul class="or-list">' + rows.map(function (i) { return orRow(i, oneByOne); }).join('') + '</ul>'; };
     var box = function (key, title, hint, rows, open) {
@@ -3001,6 +3007,7 @@
     out += box('sent', 'Already emailed', '', by.sent, false);
     out += box('attn', 'Needs attention, can’t be sent', 'These have no email address or something on the sheet stops them. Fix the sheet and they move up.', by.attn, false);
     out += box('review', 'For review', 'Set aside. Nothing goes to these until you put them back.', by.review, true);
+    out += box('dnc', 'Do not contact', 'They said no. Nothing goes to these from here, this season or next, until you put them back.', by.dnc, false);
     return out;
   }
 
@@ -3094,11 +3101,14 @@
       return;
     }
     if (k === 'clear') { O.picked = {}; S.orUnpicked = true; renderOutreach(); return; }
-    if (k === 'review' || k === 'unreview') {
+    if (k === 'review' || k === 'unreview' || k === 'dnc' || k === 'undnc') {
       var rl = btn.closest('.or-item'), ri = O.items.filter(function (i) { return orKey(i) === rl.dataset.k; })[0];
       if (!ri) return;
       btn.disabled = true; msg.textContent = 'Saving…';
-      A().apiPost({ action: 'outreachReview', row: ri.row, company: ri.company, undo: k === 'unreview' }).then(function (r) {
+      var body = k === 'dnc' || k === 'undnc'
+        ? { action: 'outreachDoNotContact', row: ri.row, company: ri.company, undo: k === 'undnc' }
+        : { action: 'outreachReview', row: ri.row, company: ri.company, undo: k === 'unreview' };
+      A().apiPost(body).then(function (r) {
         if (!r.ok) { btn.disabled = false; msg.textContent = r.error || 'That did not save.'; return; }
         delete O.picked[orKey(ri)];
         S.orLast = '<span class="sp-done">✓ ' + esc(r.message) + '</span>';
