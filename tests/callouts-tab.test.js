@@ -22,7 +22,7 @@ const rows = [
 ];
 const box = { innerHTML: '', classList: { remove() { box.shown = true; }, add() { box.shown = false; } } };
 const ctx = {
-  S: { book: {} }, $: q => q === '#spCallouts' ? box : null, $$: () => [],
+  S: { book: {}, coView: 'list' }, $: q => q === '#spCallouts' ? box : null, $$: () => [],
   A: () => ({ esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') }),
   sponsors: () => rows, levelKey: t => L[t] || '', isIn: s => s.amount > 0,
   todayDay: () => ymd(new Date()), sheetDay: v => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(v || ''); return m ? m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2) : ''; },

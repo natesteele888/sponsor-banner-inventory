@@ -1085,4 +1085,52 @@ button.st-chip.sp-fb { cursor: pointer; font-family: inherit; }
 #spCallouts .co-edit .rc-msg { flex-basis: 100%; }
 #spCallouts .co-group { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 #spCallouts .co-group p { margin: 0 0 4px; color: var(--ink3); font-size: 12.5px; }
+#spCallouts .co-view { display: flex; gap: 6px; margin: 0 0 10px; }
+#spCallouts .co-view button { flex: 1; min-height: 38px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+#spCallouts .co-view button.on { background: var(--blue); border-color: transparent; color: #fff; }
+#spCallouts .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 2px; }
+#spCallouts .cal-head .co-h { margin: 0; }
+#spCallouts .cal-head .btn { min-width: 42px; font-size: 18px; }
+#spCallouts .cal-key { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--ink3); margin: 0 0 8px; }
+#spCallouts .cal-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+#spCallouts .cal-key .k-posted { background: var(--green-bg); border: 1px solid var(--green); }
+#spCallouts .cal-key .k-sched { background: var(--green); }
+#spCallouts .cal-key .k-plan { background: var(--gold-bg); border: 1px solid var(--gold); }
+#spCallouts .cal-key .k-open { border: 1px dashed var(--ink3); }
+#spCallouts .co-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+#spCallouts .co-cal .dow { font-size: 11.5px; font-weight: 700; color: var(--ink3); text-align: center; padding: 2px 0; }
+#spCallouts .co-cal .dow.slot { color: var(--ink); }
+#spCallouts .cell { min-height: 74px; border-radius: 10px; border: 1px solid var(--line); background: transparent; padding: 5px; font-size: 11.5px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 3px; text-align: left; color: inherit; font-family: inherit; min-width: 0; }
+#spCallouts .cell .d { font-weight: 700; font-size: 12px; color: var(--ink3); }
+#spCallouts .cell.out { visibility: hidden; }
+#spCallouts .cell.off { opacity: .45; }
+#spCallouts .cell.slot { background: var(--card); }
+#spCallouts button.cell { cursor: pointer; }
+#spCallouts button.cell:hover { background: var(--panel); }
+#spCallouts .cell.today { box-shadow: inset 0 0 0 2px var(--blue); }
+#spCallouts .cell .lvl { font-size: 10.5px; color: var(--ink3); }
+#spCallouts .chip { border-radius: 6px; padding: 3px 5px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+#spCallouts .chip.posted { color: var(--green); background: var(--green-bg); }
+#spCallouts .chip.sched { color: #fff; background: var(--green); }
+#spCallouts .chip.plan { color: var(--gold); background: var(--gold-bg); }
+#spCallouts .chip.open { color: var(--ink3); border: 1px dashed var(--line); font-weight: 500; }
+#spCallouts .chip.skip { color: var(--ink3); font-weight: 500; }
+#spCallouts .chip.warn { box-shadow: inset 0 0 0 1.5px var(--gold); }
+#spCallouts .co-needline { font-size: 13px; margin: 10px 0 4px; }
+#spCallouts .co-needline small { color: var(--ink3); }
+#spCallouts .co-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 60; }
+#spCallouts .co-sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 80vh; overflow: auto; background: var(--card); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 14px 16px 22px; box-shadow: 0 -8px 30px rgba(0, 0, 0, .35); z-index: 61; max-width: 640px; margin: 0 auto; }
+#spCallouts .co-sheet h3 { font: 400 22px 'Bebas Neue', Impact, sans-serif; letter-spacing: 1px; margin: 0 0 2px; }
+#spCallouts .co-sheet .sub { font-size: 12.5px; color: var(--ink3); margin: 0 0 10px; }
+#spCallouts .co-sheet .booked .sub { margin: 0; }
+#spCallouts .co-sheet .pickh { font-size: 12px; font-weight: 700; color: var(--ink2); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .5px; }
+#spCallouts .co-sheet .pick { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; font: inherit; padding: 8px 12px; margin: 0 0 6px; cursor: pointer; text-align: left; }
+#spCallouts .co-sheet .pick:hover { background: var(--panel); }
+#spCallouts .co-sheet .pick small { color: var(--ink3); font-size: 12px; text-align: right; }
+#spCallouts .co-sheet .booked { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; }
+#spCallouts .co-sheet .booked .nm { font-weight: 700; }
+#spCallouts .co-sheet .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+#spCallouts .co-sheet .acts label { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+#spCallouts .co-sheet .warnline { color: var(--gold); font-size: 12.5px; margin-top: 4px; }
+@media (max-width: 560px) { #spCallouts .cell { min-height: 64px; font-size: 10.5px; padding: 4px; } #spCallouts .chip { padding: 2px 4px; } #spCallouts .cell .lvl { display: none; } }
 @media (max-width: 520px) { #spCallouts .co-row { grid-template-columns: 78px 1fr; } #spCallouts .co-row .co-st { grid-column: 2; justify-self: start; } }
