@@ -434,6 +434,7 @@
   function showSignup(res) {
     P = res; pick = res.suggest;
     document.documentElement.setAttribute('data-theme', 'dark');
+    document.body.classList.add('signup');
     document.title = 'Become an LYBS Sponsor';
     $('pageTitle').innerHTML = 'Become a <span class="accent">Sponsor</span>';
     $('greet').innerHTML = 'Thank you for supporting Lunenburg Youth Baseball &amp; Softball!<br>Pick a level, tell us about your business, then choose how to pay.' +

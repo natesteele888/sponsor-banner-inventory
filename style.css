@@ -1008,7 +1008,9 @@ span.sp-came { cursor: default; }
 .sp-plan { font-weight: 600; }
 
 /* ---------- Sign-up for new sponsors (sponsor.html, sign-up mode) ---------- */
-.lv-badge-pop { background: var(--gold); color: var(--navy); }
+.lv-badge-pop { background: #2E52E8; color: #fff; }
+/* Sign-up uses the logo's feather blue where the app uses mustard. */
+body.intake.signup { --gold: #8297F1; --gold-bg: rgba(130,151,241,.14); }
 .lv-pop:not(.lv-on) { border-color: var(--gold); }
 .lv-choose { justify-content: center; }
 .form label.amount input { font-size: 18px; font-weight: 600; }

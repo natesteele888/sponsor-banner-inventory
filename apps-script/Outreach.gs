@@ -319,7 +319,7 @@ function outreachInviteText_(r, greet, s, join) {
 function outreachInviteHtml_(text, join) {
   var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
   var btn = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px"><tr>' +
-    '<td style="border-radius:10px;background:#0a1628;border:2px solid #f2b544">' +
+    '<td style="border-radius:10px;background:#0a1628;border:2px solid #8297F1">' +
     '<a href="' + esc(join) + '" style="display:inline-block;padding:14px 26px;font:bold 17px Arial,Helvetica,sans-serif;color:#ffffff;text-decoration:none;border-radius:10px">' +
     'Become a ' + esc(SEASON) + ' sponsor &rarr;</a></td></tr></table>';
   return '<div style="font:15px/1.5 Arial,Helvetica,sans-serif;color:#141a2b;max-width:560px">' + text.split('\n\n').map(function (p) {
