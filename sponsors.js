@@ -550,7 +550,7 @@
         st = o ? '<span class="co-st need">Next open: ' + esc(coShort(o)) + '</span>' : '<span class="co-st need">Needs a day</span>';
       } else {
         day = esc(coShort(s.fbCallout));
-        st = '<span class="co-st done">✓ Posted</span>';
+        st = '<span class="co-st done">✓ Posted ' + esc(coShort(s.fbCallout)) + '</span>';
       }
       var edit = '';
       if (ed && open === s.row) {
