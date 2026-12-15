@@ -8,7 +8,7 @@ const pick = name => { const m = season.match(new RegExp('function ' + name + '\
 
 let props = {}, sheetRows = [];
 const ctx = {
-  SEASON: '2027', WHO: { email: 'editor@example.org' }, console,
+  SEASON: '2027', APP_URL: 'https://example.org/', WHO: { email: 'editor@example.org' }, console,
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
   canEditSponsors_: () => true, underRateLimit: () => true, myEmail_: () => 'editor@example.org', allowSettings_: () => ({ ready: false }),
