@@ -125,7 +125,8 @@
       walkIn: colOf(t, /^walk.?in/),
       how: colOf(t, /^(paid how|payment method|paid by)/),
       signed: colOf(t, /^signed up/),
-      lastFollow: colOf(t, /^last follow/)
+      lastFollow: colOf(t, /^last follow/),
+      fbCallout: colOf(t, /^(fb|facebook) ?call ?out/)
     };
     var picks = {};
     (S.book.teams || []).forEach(function (p) { picks[p.key] = p; });
@@ -144,7 +145,7 @@
         owedBanner: yes(get('owedBanner')), owedPlaque: yes(get('owedPlaque')),
         sheetTeam: get('team'), pick: pick, notes: get('notes'),
         address: get('address'), area: townOf(get('address')), walkIn: yes(get('walkIn')),
-        how: get('how'), signed: sheetDay(get('signed')), lastFollow: sheetDay(get('lastFollow')), inKind: IN_KIND.test(get('how')) || PAID_IN_KIND.test(get('notes')),
+        how: get('how'), signed: sheetDay(get('signed')), lastFollow: sheetDay(get('lastFollow')), fbCallout: sheetDay(get('fbCallout')), inKind: IN_KIND.test(get('how')) || PAID_IN_KIND.test(get('notes')),
         team: hasTeam(pick) ? [pick.division, pick.team].filter(Boolean).join(' · ') : get('team')
       };
     }).filter(Boolean);
@@ -458,8 +459,65 @@
     var pkChip = st.packet.back ? '<span class="st-chip ok"><span aria-hidden="true">✓</span> Packet back</span>'
       : st.packet.done ? '<span class="st-chip wait"><span aria-hidden="true">–</span> Packet sent</span>' : chip('Packet', st.packet);
     var paidChip = '<span class="st-chip ' + (st.paid.done ? 'ok' : 'no') + '"><span aria-hidden="true">' + (st.paid.done ? '✓' : '✗') + '</span> ' + (st.paid.label === 'In kind' ? 'Paid in kind' : st.paid.done ? 'Paid' : 'Paid: No') + '</span>';
-    return '<div class="st-chips">' + paidChip + chip('Receipt', st.receipt) + pkChip + '</div>';
+    return '<div class="st-chips">' + paidChip + chip('Receipt', st.receipt) + pkChip + fbChip(s) + '</div>';
   }
+  // Facebook callout (Nate, Dec 15): MVP and Championship sponsors each get
+  // their own post. A flag with the others, and a green check at the bottom
+  // right of the card once it's out. Editors tap the flag to set the day.
+  function fbWanted(s) { return !!s && isIn(s) && /^(champ|mvp)$/.test(levelKey(s.tier)); }
+  function fbChip(s) {
+    if (!fbWanted(s)) return '';
+    var esc = A().esc, done = !!s.fbCallout;
+    var inner = '<span aria-hidden="true">' + (done ? '✓' : '✗') + '</span> FB callout' + (done ? ' ' + esc(fmtDay(s.fbCallout)) : ': No');
+    var tip = done ? 'Facebook callout went out ' + fmtDay(s.fbCallout) : 'Facebook callout not done yet';
+    return canEdit()
+      ? '<button type="button" class="st-chip sp-fb ' + (done ? 'ok' : 'no') + '" data-fb="' + s.row + '" title="' + esc(tip) + '. Tap to change.">' + inner + '</button>'
+      : '<span class="st-chip ' + (done ? 'ok' : 'no') + '" title="' + esc(tip) + '">' + inner + '</span>';
+  }
+  function fbCheck(s) {
+    if (!fbWanted(s) || !s.fbCallout) return '';
+    var t = 'Facebook callout done ' + fmtDay(s.fbCallout);
+    return '<span class="sp-fb-done" role="img" aria-label="' + A().esc(t) + '" title="' + A().esc(t) + '">' +
+      '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>FB</span>';
+  }
+  // Tap the flag: pick the day it went out (today to start), Save; Not done takes it off.
+  function wireFb(root) {
+    $$(root + ' .sp-fb[data-fb]').forEach(function (b) {
+      b.addEventListener('keydown', function (e) { e.stopPropagation(); });
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var host = b.closest('.season-card'), s = sponsorAt(b.dataset.fb);
+        if (!host || !s) return;
+        var had = host.querySelector('.sp-fb-pick');
+        if (had) { had.parentNode.removeChild(had); return; }
+        var esc = A().esc;
+        host.querySelector('.info').insertAdjacentHTML('beforeend',
+          '<div class="sp-fb-pick" role="group" aria-label="Facebook callout">' +
+            '<label>Callout went out <input type="date" max="' + todayDay() + '" value="' + esc(s.fbCallout || todayDay()) + '"></label>' +
+            '<button type="button" class="btn small primary" data-fb-save>Save</button>' +
+            (s.fbCallout ? '<button type="button" class="btn small" data-fb-clear>Not done</button>' : '') +
+            '<div class="rc-msg" role="status"></div></div>');
+        var pick = host.querySelector('.sp-fb-pick'), msg = pick.querySelector('.rc-msg');
+        var all = function (on) { [].slice.call(pick.querySelectorAll('button,input')).forEach(function (y) { y.disabled = !on; }); };
+        ['click', 'keydown'].forEach(function (ev) { pick.addEventListener(ev, function (e2) { e2.stopPropagation(); }); });
+        var go = function (day) {
+          all(false); msg.textContent = 'Saving…';
+          A().apiPost({ action: 'sponsorFbCallout', row: s.row, company: s.company, day: day }).then(function (res) {
+            if (!res || !res.ok) { msg.textContent = (res && res.error) || 'That did not save.'; all(true); return; }
+            load();
+          }).catch(function () { msg.textContent = 'Could not reach the backend. Nothing was saved.'; all(true); });
+        };
+        pick.querySelector('[data-fb-save]').addEventListener('click', function () {
+          var v = pick.querySelector('input').value;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { msg.textContent = 'Pick the day it went out.'; return; }
+          go(v);
+        });
+        var cl = pick.querySelector('[data-fb-clear]');
+        if (cl) cl.addEventListener('click', function () { go(''); });
+      });
+    });
+  }
+
   // A first tap asks, a second does it. Never sends anything to a sponsor.
   function armed(btn, ask) {
     if (btn.dataset.armed) return true;
@@ -2420,7 +2478,7 @@
       var nudgeHere = !!nudgeKind || !!fuOne;
       var payHere = S.mode !== 'teams' && canEdit() && !!st0 && !st0.paid.done && isIn(s);
       var rcHere = S.mode !== 'teams' && canEdit() && !!st0 && st0.paid.done && !st0.packet.done;
-      return '<li class="banner-card season-card' + (rem && rem.k === 'due' ? ' sp-due' : '') + '" role="button" tabindex="0" data-row="' + s.row + '"' +
+      return '<li class="banner-card season-card' + (rem && rem.k === 'due' ? ' sp-due' : '') + (S.mode !== 'teams' && fbCheck(s) ? ' sp-fb-card' : '') + '" role="button" tabindex="0" data-row="' + s.row + '"' +
         (stg ? ' data-stage="' + stg + '"' + (shut[stg] ? ' hidden' : '') : '') + '>' +
         (rem && rem.k === 'due' ? BELL : '') +
         (logo ? '<img class="sp-card-logo" alt="" src="data:' + logo.mime + ';base64,' + logo.base64 + '">' : '') +
@@ -2447,6 +2505,7 @@
         '</div>' +
         (isIn(s) || S.mode === 'teams' ? '' : cardBadge(s)) +
         (nudgeHere || rcHere ? '<div class="sp-card-pane"><div class="rc-preview hidden"></div></div>' : '') +
+        (S.mode !== 'teams' ? fbCheck(s) : '') +
       '</li>';
     };
     var html;
@@ -2543,6 +2602,7 @@
       });
     });
     wireCame('#spList');
+    wireFb('#spList');
     $$('#spList .sp-lc-open').forEach(function (a) { a.addEventListener('click', function (e) { e.stopPropagation(); }); });
     $$('#spList .season-card').forEach(function (card) {
       card.addEventListener('click', function () { open(Number(card.dataset.row)); });
