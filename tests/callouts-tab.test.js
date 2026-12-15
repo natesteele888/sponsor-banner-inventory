@@ -44,6 +44,7 @@ ok(up.includes('Thursday is usually for Championship'), 'MVP on a Thursday is fl
 ok(need.includes('Demo Plumbing') && need.includes('Dec 14') && need.includes('Next open:'), 'paid with no day in Needs a day, with paid day and next open slot');
 ok(!h.includes('Unpaid Co') && need.includes('1 more MVP or Championship sponsor said yes'), 'unpaid yes left out, counted');
 ok(posted.includes('Sample School') && !up.includes('Sample School'), 'posted one only under Posted');
+ok(/✓ Posted [A-Z][a-z]{2} [A-Z][a-z]{2} \d+/.test(posted), 'posted rows show the day it went out');
 ok(group.includes('Sample Orthodontics') && !up.includes('Sample Orthodontics'), 'All-Star in the group thank-you only');
 ok(/<b>1<\/b><span>Posted/.test(h) && /<b>3<\/b><span>Coming up/.test(h) && /<b>1<\/b><span>Need a day/.test(h), 'counts');
 ok(ctx.coNeedCount() === 1, 'tab badge count');
