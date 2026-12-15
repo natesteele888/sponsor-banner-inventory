@@ -1,0 +1,21 @@
+// The new one-button invite (draft): one link, as a button, nothing else linked.
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const src = fs.readFileSync(path.join(__dirname, '../apps-script/Outreach.gs'), 'utf8');
+const pick = n => { const i = src.indexOf('function ' + n + '('); let d = 0, j = src.indexOf('{', i);
+  for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } };
+const ctx = { SEASON: '2027', outreachWhen_: r => r.when || '', outreachBizName_: r => r.company, outreachGreet_: () => 'there' };
+vm.createContext(ctx);
+vm.runInContext(pick('outreachInviteText_') + '\n' + pick('outreachInviteHtml_'), ctx);
+const join = 'https://example.org/sponsor.html?j=abc123';
+const s = { sign: 'Sample Person\nBoard member' };
+const t = ctx.outreachInviteText_({ company: 'Sample Co' }, 'Pat', s, join);
+assert(t.startsWith('Hi Pat,'));
+assert(t.includes('Sample Co would be interested'));
+assert(t.includes(join), 'plain text keeps the link');
+assert(!t.includes('registration/79233'), 'no old sign-up link');
+const h = ctx.outreachInviteHtml_(t, join);
+assert.strictEqual((h.match(/<a /g) || []).length, 1, 'one link only');
+assert(h.includes('Become a 2027 sponsor'));
+const back = ctx.outreachInviteText_({ company: 'Sample Co', when: 'last' }, 'Pat', s, join);
+assert(back.includes('Thank you for sponsoring') && back.includes('last season'));
+console.log('signupinvite: 5 checks pass');

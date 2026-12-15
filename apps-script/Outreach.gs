@@ -292,6 +292,42 @@ function outreachHtml_(text) {
   }).join('') + '</div>';
 }
 
+// ---------- the new invite: one button to the sign-up page (draft) ----------
+// Not used yet. Once the sign-up page saves to the board's sheet, this
+// replaces the two-link email above: one branded "Become a sponsor" button
+// that opens the four levels with MVP picked. `join` is that prospect's own
+// sign-up link (per-sponsor and unguessable, like the packet links).
+
+function outreachInviteText_(r, greet, s, join) {
+  var name = String(s.sign || '').split('\n')[0].trim();
+  var when = outreachWhen_(r), past = !!when;
+  var biz = outreachBizName_(r) || r.company;
+  return [
+    'Hi ' + (greet || outreachGreet_(r)) + ',',
+    past
+      ? 'Thank you for sponsoring Lunenburg Youth Baseball & Softball ' + (when === 'last' ? 'last season' : 'in the past') + '. We’d love to have ' + biz + ' back with us for ' + SEASON + '.'
+      : 'I’m reaching out from Lunenburg Youth Baseball & Softball to see if ' + biz + ' would be interested in sponsoring our ' + SEASON + ' season.',
+    (name ? 'My name is ' + name + ', and I’m on the board. ' : '') + 'We’re a volunteer run, nonprofit league for kids in Lunenburg. Sponsors help us cover uniforms, equipment and field upkeep, and this year we’re working on new dugouts at Powell Field and getting the scoreboard at McNally Field back up and running.',
+    'Signing up takes a few minutes: pick a level, add your business info, then pay online now, mail a check, or pay later.',
+    '[[BUTTON]]',
+    'We’re a 501(c)(3), so it’s tax deductible too. Thanks for taking a look, and let me know if you have any questions.',
+    s.sign || 'Lunenburg Youth Baseball & Softball'
+  ].join('\n\n').replace('[[BUTTON]]', 'Become a ' + SEASON + ' sponsor:\n' + join);
+}
+
+// The same words as HTML, the link as one navy and gold button.
+function outreachInviteHtml_(text, join) {
+  var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var btn = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px"><tr>' +
+    '<td style="border-radius:10px;background:#0a1628;border:2px solid #f2b544">' +
+    '<a href="' + esc(join) + '" style="display:inline-block;padding:14px 26px;font:bold 17px Arial,Helvetica,sans-serif;color:#ffffff;text-decoration:none;border-radius:10px">' +
+    'Become a ' + esc(SEASON) + ' sponsor &rarr;</a></td></tr></table>';
+  return '<div style="font:15px/1.5 Arial,Helvetica,sans-serif;color:#141a2b;max-width:560px">' + text.split('\n\n').map(function (p) {
+    if (p.indexOf(join) >= 0) return btn;
+    return '<p style="margin:0 0 14px">' + esc(p).replace(/\n/g, '<br>') + '</p>';
+  }).join('') + '</div>';
+}
+
 // ---------- the app's calls ----------
 
 function outreachList() {
