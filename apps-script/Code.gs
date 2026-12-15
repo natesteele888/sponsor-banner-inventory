@@ -107,6 +107,19 @@ function doPost(e) {
     }
   }
 
+  // New sponsors signing up themselves, from the email invite or the
+  // website's pop-up: the levels, then one added line per sign-up and its
+  // pay pick (Signup.gs). Answers only the levels or that sign-up's id.
+  if (publicAction === 'sponsorSignupGet' || publicAction === 'sponsorSignup' || publicAction === 'sponsorSignupPlan') {
+    try {
+      if (publicAction === 'sponsorSignupGet') return sponsorSignupGet();
+      return publicAction === 'sponsorSignup' ? sponsorSignup(data) : sponsorSignupPlan(data);
+    } catch (err) {
+      console.log(publicAction + ' failed: ' + err);
+      return fail('Something went wrong on our end. Please try again, or email info@lunenburgybs.com.');
+    }
+  }
+
   // The website's Become a Sponsor pop-up: right after the sign-up form, the
   // sponsor picks how they'll pay. This door can only add one line to the
   // "Payment plans" tab and answers nothing back (PayPlan.gs).

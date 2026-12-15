@@ -14,11 +14,11 @@
   // Sign-up for NEW sponsors: every level can be picked, the suggested one
   // (MVP unless the link says ?level=) starts picked, they fill in their
   // info, Save, then Finish and pay: pay now online, mail a check or money
-  // order, or submit now and pay later. ?preview runs it with made-up
-  // levels and saves nothing, so the board can try it on a phone. The
-  // backend save for real sign-ups is a separate step.
+  // order, or submit now and pay later. ?join is the email invite's link:
+  // it saves to the board's sign-ups tab (Signup.gs). ?preview runs it with
+  // made-up levels and saves nothing, so the board can try it on a phone.
   var PREVIEW = Q.has('preview');
-  var SIGNUP = PREVIEW;
+  var SIGNUP = PREVIEW || Q.has('join');
   var savedInfo = null;  // sign-up: what they saved, for the pay step
   var amountFor_ = '';   // sign-up: the level the amount box was last set for
   var $ = function (id) { return document.getElementById(id); };
@@ -229,7 +229,7 @@
       body = '<h2>Pay ' + esc(money(s.amount)) + ' online</h2>' +
         '<p>Our donation page opens in a new tab. Enter <b>' + esc(money(s.amount)) + '</b> and put <b>' + esc(s.business) + ', ' + esc(s.level) + ' sponsorship</b> in the note.</p>' +
         (PREVIEW ? '<p class="pp-demo">Preview: in the live version this takes them to the donation page.</p>'
-          : p.online ? '<a class="btn primary pp-go" href="' + esc(p.online) + '" target="_blank" rel="noopener">Open the donation page</a>' : '');
+          : /^https:\/\//.test(p.online || '') ? '<a class="btn primary pp-go" href="' + esc(p.online) + '" target="_blank" rel="noopener">Open the donation page</a>' : '');
     } else if (plan === 'check') {
       body = '<h2>Mail a check or money order</h2><p>Your ' + esc(s.level) + ' spot is saved. Send it here:</p>' + envelope();
     } else {
@@ -241,8 +241,8 @@
   }
   // The board sees how they chose to pay. The preview saves nothing.
   function savePlan(plan) {
-    if (PREVIEW) return;
-    call({ action: 'sponsorPayPlan', plan: plan, level: savedInfo.level, business: savedInfo.business, email: savedInfo.email }).catch(function () { });
+    if (PREVIEW || !savedInfo.id) return;
+    call({ action: 'sponsorSignupPlan', id: savedInfo.id, choice: plan }).catch(function () { });
   }
   function popFinish(plan) {
     popClose();
@@ -455,7 +455,18 @@
   }
 
   function load() {
-    if (SIGNUP) { showSignup(demo()); return; }
+    if (PREVIEW) { showSignup(demo()); return; }
+    if (SIGNUP) {
+      call({ action: 'sponsorSignupGet' }).then(function (res) {
+        if (!res || !res.ok) throw new Error();
+        var want = String(Q.get('level') || '').toLowerCase();
+        res.levels.forEach(function (l) { if (l.name.toLowerCase() === want) res.suggest = l.name; });
+        showSignup(res);
+      }).catch(function () {
+        $('greet').textContent = "We couldn't load the sponsor levels. Check your connection and refresh, or email info@lunenburgybs.com.";
+      });
+      return;
+    }
     if (!token) {
       $('greet').textContent = 'This page needs the personal link from your LYBS receipt email. Please open it from there, or just reply to that email.';
       return;
@@ -497,10 +508,32 @@
       msg.textContent = lv.price ? 'Championship starts at ' + money(lv.price) + '.' : 'Please add the amount you\'d like to give.';
       $('amount').focus(); return;
     }
-    savedInfo = { level: lv.name, amount: amt, business: $('business').value.trim(), email: $('contactEmail').value.trim() };
-    $('sendBtn').disabled = true; msg.textContent = 'Saving…';
-    // The preview stops here; the real save to the board's sheet comes next.
-    setTimeout(function () { $('sendBtn').disabled = false; msg.textContent = ''; showSaved(); }, 400);
+    var info = { level: lv.name, amount: amt, business: $('business').value.trim(), email: $('contactEmail').value.trim() };
+    $('sendBtn').disabled = true; msg.textContent = 'Saving… big files can take a minute.';
+    if (PREVIEW) {
+      setTimeout(function () { $('sendBtn').disabled = false; msg.textContent = ''; savedInfo = info; showSaved(); }, 400);
+      return;
+    }
+    (lv.logo ? readFile($('logoFile'), 'logo') : Promise.resolve(null)).then(function (logo) {
+      return call({
+        action: 'sponsorSignup', from: 'email', level: lv.name, amount: amt, hp: $('hpBox') ? $('hpBox').value : '',
+        fields: {
+          business: $('business').value, contactName: $('contactName').value, contactEmail: $('contactEmail').value,
+          contactPhone: $('contactPhone').value, jerseyName: lv.jersey ? $('jerseyName').value : '',
+          website: $('website').value, facebook: $('facebook').value, instagram: $('instagram').value, otherSocial: $('otherSocial').value,
+          writeup: lv.writeup ? $('writeup').value : '', sponsoring: $('sponsoring').value,
+          bannerChoice: lv.banner ? $('bannerChoice').value : '', bannerText: lv.banner ? $('bannerText').value : '',
+          fileLink: $('fileLink').value, more: $('more').value
+        },
+        files: logo ? [logo] : []
+      });
+    }).then(function (res) {
+      if (!res || !res.ok) throw Object.assign(new Error(res && res.error), { fromBackend: true });
+      info.id = res.id; savedInfo = info; msg.textContent = ''; showSaved();
+    }).catch(function (err) {
+      msg.textContent = err && (err.fromBackend || /15 MB|read /.test(err.message)) && err.message
+        ? err.message : "That didn't save. Check your connection and tap Save again.";
+    }).finally(function () { $('sendBtn').disabled = false; });
   }
 
   function submit(e) {
