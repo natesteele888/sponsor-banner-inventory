@@ -1042,3 +1042,10 @@ body.pp-open { overflow: hidden; }
 .pp-env { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; }
 .pp-finish, .pp-go { min-height: 48px; justify-content: center; }
 .hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+
+/* Facebook callout done (MVP and Championship): a flag with the others and a green check at the bottom right */
+.season-card.sp-fb-card { position: relative; padding-bottom: 30px; }
+.sp-fb-done { position: absolute; right: 10px; bottom: 8px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--green); background: var(--green-bg); border: 1px solid var(--green); }
+button.st-chip.sp-fb { cursor: pointer; font-family: inherit; }
+.sp-fb-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.sp-fb-pick input[type=date] { font: inherit; padding: 4px 6px; margin-left: 6px; }
