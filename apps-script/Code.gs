@@ -218,6 +218,8 @@ function route_(action, data) {
     if (action === 'followupSend') return followupSend(data);
     if (action === 'sponsorLastContact') return sponsorLastContact(data);
     if (action === 'sponsorCameIn') return sponsorCameIn(data);
+    if (action === 'sponsorFbCallout') return sponsorFbCallout(data);
+  if (action === 'sponsorFbPlan') return sponsorFbPlan(data);
     if (action === 'allowSent') return allowSent(data);
     if (action === 'sponsorPacketLink') return sponsorPacketLink(data);
     if (action === 'welcomeList') return welcomeList(data);
