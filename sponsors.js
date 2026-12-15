@@ -524,6 +524,142 @@
     return '';
   }
   function coNeedCount() { return coAll().filter(function (s) { return !s.fbCallout && !s.fbPlan; }).length; }
+  // Calendar view (Nate, Dec 15): a month of Tue, Thu and Sat. Tap a day to
+  // book a sponsor, move one there, tick Scheduled in Meta, or mark it went out.
+  var CO_MONS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function coWant(d) { return coDate(d).getDay() === 4 ? 'champ' : 'mvp'; }
+  function coIsSlot(d) { var w = coDate(d).getDay(); return (w === 2 || w === 4 || w === 6) && !coSkip(d); }
+  function coLong(d) { return CO_DOW[coDate(d).getDay()] + ', ' + fmtDay(d); }
+  function coLv(s) { return levelKey(s.tier) === 'champ' ? 'Championship' : 'MVP'; }
+  function coOn(list, d) { return list.filter(function (s) { return s.fbCallout ? s.fbCallout === d : s.fbPlan === d; }); }
+  function coMonth() {
+    if (!S.coMon) { var t = coDate(todayDay()); S.coMon = { y: t.getFullYear(), m: t.getMonth() }; }
+    return S.coMon;
+  }
+  function coCalendar(list, need, waitP, ed) {
+    var esc = A().esc, today = todayDay(), mo = coMonth(), first = new Date(mo.y, mo.m, 1), h = '';
+    CO_DOW.forEach(function (w, i) { h += '<div class="dow' + (i === 2 || i === 4 || i === 6 ? ' slot' : '') + '" aria-hidden="true">' + w + '</div>'; });
+    for (var i = 0; i < first.getDay(); i++) h += '<div class="cell out" aria-hidden="true"></div>';
+    for (var x = new Date(first); x.getMonth() === mo.m; x.setDate(x.getDate() + 1)) {
+      var k = coYmd(x), skip = coSkip(k), slot = coIsSlot(k), on = coOn(list, k), past = k < today, body = '';
+      if (skip && !on.length && /^(2|4|6)$/.test(String(x.getDay()))) body = '<span class="chip skip">' + esc(skip) + '</span>';
+      on.forEach(function (s) {
+        var cls = s.fbCallout ? 'posted' : s.fbSched ? 'sched' : 'plan';
+        var warn = !s.fbCallout && (!slot || past || levelKey(s.tier) !== coWant(k));
+        body += '<span class="chip ' + cls + (warn ? ' warn' : '') + '">' + (s.fbCallout ? '✓ ' : '') + esc(shownName(s.company)) + '</span>';
+      });
+      if (slot && !on.length && !past) body += '<span class="chip open">Open</span>';
+      if (slot) body = '<span class="lvl">' + (coWant(k) === 'champ' ? 'Champ' : 'MVP') + ' · ' + coTime(k) + '</span>' + body;
+      var tap = ed && (slot || on.length);
+      var label = coLong(k) + (on.length ? ': ' + on.map(function (s) { return shownName(s.company); }).join(', ') : slot && !past ? ': open' : '');
+      var tag = tap ? 'button' : 'div';
+      h += '<' + tag + (tap ? ' type="button" aria-label="' + esc(label) + '"' : '') + ' class="cell' + (slot ? ' slot' : on.length ? '' : ' off') + (k === today ? ' today' : '') + (past ? ' past' : '') + '" data-coday="' + k + '"><span class="d">' + x.getDate() + '</span>' + body + '</' + tag + '>';
+    }
+    var needNames = need.map(function (s) { return esc(shownName(s.company)) + ' <small>' + coLv(s) + '</small>'; }).join(' · ');
+    return '<div class="cal-head"><button type="button" class="btn small" data-comon="-1" aria-label="Previous month">‹</button>' +
+        '<h2 class="co-h">' + CO_MONS[mo.m] + ' ' + mo.y + '</h2>' +
+        '<button type="button" class="btn small" data-comon="1" aria-label="Next month">›</button></div>' +
+      '<p class="co-rules">Thursday is for Championship, Tuesday and Saturday for MVP. Tue and Thu at 9 AM, Sat at 8 AM.' + (ed ? ' Tap a day to book, move or mark one.' : '') + '</p>' +
+      '<div class="cal-key"><span><i class="k-posted"></i>Posted</span><span><i class="k-sched"></i>Scheduled in Meta</span><span><i class="k-plan"></i>Planned</span><span><i class="k-open"></i>Open</span></div>' +
+      '<div class="co-cal">' + h + '</div>' +
+      (need.length ? '<p class="co-needline"><b>Needs a day:</b> ' + needNames + '</p>' : '') +
+      waitP +
+      (ed && S.coDay ? coSheet(list, S.coDay) : '');
+  }
+  function coSheet(list, k) {
+    var esc = A().esc, today = todayDay(), on = coOn(list, k), w = coWant(k), past = k < today, slot = coIsSlot(k);
+    var h = '<div class="co-shade" data-coact="close"></div><div class="co-sheet" role="dialog" aria-modal="true" aria-label="' + esc(coLong(k)) + '">';
+    h += '<h3>' + esc(coLong(k)) + (slot ? ' · ' + coTime(k) : '') + '</h3><p class="sub">' +
+      (coSkip(k) ? esc(coSkip(k)) + '.' : !slot ? 'Not a callout day (Tue, Thu or Sat).' : w === 'champ' ? 'Thursday is for Championship.' : 'Tuesday and Saturday are for MVP.') + '</p>';
+    on.forEach(function (s) {
+      var lvw = !s.fbCallout && slot && levelKey(s.tier) !== w;
+      h += '<div class="booked"><div class="nm">' + esc(shownName(s.company)) + '</div><div class="sub">' + coLv(s) + ' · ' +
+        (s.fbCallout ? 'Posted ' + esc(coLong(s.fbCallout)) : s.fbSched ? 'Scheduled in Meta' : 'Planned') + '</div>' +
+        (lvw ? '<div class="warnline">' + (w === 'champ' ? 'Thursday is usually for Championship.' : 'Championship usually goes on Thursday.') + '</div>' : '') +
+        (!s.fbCallout && past ? '<div class="warnline">This day has passed. Mark it as gone out, or take it off and pick a new day.</div>' : '') +
+        '<div class="acts">' + (s.fbCallout
+          ? '<button type="button" class="btn small" data-coact="undone" data-corow="' + s.row + '">Not posted</button>'
+          : '<label><input type="checkbox" data-coact="sched" data-corow="' + s.row + '"' + (s.fbSched ? ' checked' : '') + '> Scheduled in Meta</label>' +
+            (k <= today ? '<button type="button" class="btn small primary" data-coact="posted" data-corow="' + s.row + '">It went out</button>' : '') +
+            '<button type="button" class="btn small" data-coact="unbook" data-corow="' + s.row + '">Take off this day</button>') +
+        '</div></div>';
+    });
+    if (!on.some(function (s) { return s.fbCallout; })) {
+      var free = list.filter(function (s) { return !s.fbCallout && on.indexOf(s) < 0; });
+      var fit = function (a, b) { return (levelKey(a.tier) === w ? 0 : 1) - (levelKey(b.tier) === w ? 0 : 1) || ((a.fbPlan || '') < (b.fbPlan || '') ? -1 : 1); };
+      var need = free.filter(function (s) { return !s.fbPlan; }).sort(fit), moving = free.filter(function (s) { return s.fbPlan; }).sort(fit);
+      var act = past ? 'wentout' : 'book';
+      var pick = function (s) {
+        var paidOn = sheetDay(s.paidText);
+        return '<button type="button" class="pick" data-coact="' + act + '" data-corow="' + s.row + '"><span>' + esc(shownName(s.company)) + '</span><small>' + coLv(s) + ' · ' +
+          (s.fbPlan ? 'now ' + esc(coLong(s.fbPlan)) : s.inKind ? 'in kind' : 'paid' + (paidOn ? ' ' + esc(fmtDay(paidOn)) : '')) +
+          (slot && levelKey(s.tier) !== w ? " · not this day's level" : '') + '</small></button>';
+      };
+      if (past) h += '<div class="pickh">Went out this day?</div>' + (need.concat(moving).map(pick).join('') || '<p class="sub">Nobody left to mark.</p>');
+      else if (slot) {
+        h += '<div class="pickh">' + (on.length ? 'Swap in' : 'Book this day') + ': needs a day</div>' + (need.map(pick).join('') || '<p class="sub">Everyone paid has a day.</p>');
+        if (moving.length) h += '<div class="pickh">Or move one here</div>' + moving.map(pick).join('');
+      }
+    }
+    h += '<div class="rc-msg" role="status"></div><div class="acts"><button type="button" class="btn small" data-coact="close">Close</button></div></div>';
+    return h;
+  }
+  function wireCoCal(box, list, ed) {
+    $$('#spCallouts [data-comon]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var mo = coMonth(); mo.m += Number(b.dataset.comon);
+        if (mo.m < 0) { mo.m = 11; mo.y--; } else if (mo.m > 11) { mo.m = 0; mo.y++; }
+        S.coDay = ''; renderCallouts();
+        var again = $('#spCallouts [data-comon="' + b.dataset.comon + '"]'); if (again) again.focus();
+      });
+    });
+    if (!ed) return;
+    $$('#spCallouts .co-cal button[data-coday]').forEach(function (c) {
+      c.addEventListener('click', function () {
+        S.coDay = c.dataset.coday; renderCallouts();
+        var f = $('#spCallouts .co-sheet input, #spCallouts .co-sheet button'); if (f) f.focus();
+      });
+    });
+    var sheet = $('#spCallouts .co-sheet');
+    if (!sheet) return;
+    var k = S.coDay, msg = sheet.querySelector('.rc-msg');
+    var close = function () {
+      S.coDay = ''; renderCallouts();
+      var c = $('#spCallouts .co-cal [data-coday="' + k + '"]'); if (c) c.focus();
+    };
+    sheet.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    var all = function (on) { [].slice.call(sheet.querySelectorAll('button,input')).forEach(function (y) { y.disabled = !on; }); };
+    var post = function (s, body) {
+      return A().apiPost(Object.assign({ row: s.row, company: s.company }, body)).then(function (res) {
+        if (!res || !res.ok) { var e = new Error((res && res.error) || 'That did not save.'); e.fromSheet = true; throw e; }
+        return res;
+      });
+    };
+    var run = function (steps, keepOpen) {
+      all(false); msg.textContent = 'Saving…';
+      steps.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () {
+        if (!keepOpen) S.coDay = '';
+        load();
+      }).catch(function (err) {
+        msg.textContent = err && err.fromSheet ? err.message : 'Could not reach the backend. Tap Refresh to see what saved.';
+        all(true);
+      });
+    };
+    [].slice.call(box.querySelectorAll('[data-coact]')).forEach(function (b) {
+      b.addEventListener(b.type === 'checkbox' ? 'change' : 'click', function () {
+        var a = b.dataset.coact, s = b.dataset.corow ? sponsorAt(b.dataset.corow) : null;
+        if (a === 'close') return close();
+        if (!s) return;
+        var others = coOn(list, k).filter(function (o) { return !o.fbCallout && Number(o.row) !== Number(s.row); });
+        var plan = function (o, day, sched) { return function () { return post(o, { action: 'sponsorFbPlan', day: day, scheduled: !!sched }); }; };
+        if (a === 'book') run(others.map(function (o) { return plan(o, ''); }).concat(plan(s, k)));
+        else if (a === 'sched') run([plan(s, s.fbPlan || k, b.checked)], true);
+        else if (a === 'posted' || a === 'wentout') run([function () { return post(s, { action: 'sponsorFbCallout', day: k }); }]);
+        else if (a === 'unbook') run([plan(s, '')], true);
+        else if (a === 'undone') run([function () { return post(s, { action: 'sponsorFbCallout', day: '' }); }].concat(s.fbPlan === k ? [] : [plan(s, k)]), true);
+      });
+    });
+  }
   function renderCallouts() {
     var box = $('#spCallouts');
     if (!box) return;
@@ -583,23 +719,32 @@
       else if (coSkip(d)) h += '<li class="co-row skip"><div class="co-day">' + esc(coShort(d)) + '</div><div class="co-who">' + esc(coSkip(d)) + '</div></li>';
       else if (d !== today) h += '<li class="co-row open"><div class="co-day">' + esc(coShort(d)) + '<span>' + coTime(d) + '</span></div><div class="co-who">Open slot</div><span class="co-st need">Nobody yet</span></li>';
     });
+    var cal = S.coView !== 'list', waitP = (waiting ? '<p class="co-rules">' + waiting + ' more MVP or Championship ' + (waiting === 1 ? 'sponsor said' : 'sponsors said') + ' yes and ' + (waiting === 1 ? "hasn't" : "haven't") + ' paid yet. They show up here once they pay.</p>' : '');
     box.innerHTML =
       '<div class="co-sum">' +
         '<div class="done"><b>' + done.length + '</b><span>Posted</span></div>' +
         '<div class="up"><b>' + up.length + '</b><span>Coming up</span></div>' +
         '<div class="need"><b>' + need.length + '</b><span>Need a day</span></div>' +
       '</div>' +
+      '<div class="co-view" role="group" aria-label="Show as">' +
+        '<button type="button" data-coview="cal" aria-pressed="' + cal + '"' + (cal ? ' class="on"' : '') + '>Calendar</button>' +
+        '<button type="button" data-coview="list" aria-pressed="' + !cal + '"' + (cal ? '' : ' class="on"') + '>List</button></div>' +
+      (cal ? coCalendar(list, need, waitP, ed) :
       '<h2 class="co-h">Coming up</h2>' +
       '<p class="co-rules">Thursday is for Championship, Tuesday and Saturday for MVP. Tue and Thu at 9 AM, Sat at 8 AM.</p>' +
       '<ul class="co-list">' + (h || '<li class="co-row open"><div class="co-who">Nothing planned yet.</div></li>') + '</ul>' +
       '<h2 class="co-h">Needs a day <small>paid MVP and Championship with nothing set</small></h2>' +
       '<ul class="co-list">' + (need.map(function (s) { return row(s, 'need'); }).join('') || '<li class="co-row open"><div class="co-who">Everyone paid has a day.</div></li>') + '</ul>' +
-      (waiting ? '<p class="co-rules">' + waiting + ' more MVP or Championship ' + (waiting === 1 ? 'sponsor said' : 'sponsors said') + ' yes and ' + (waiting === 1 ? "hasn't" : "haven't") + ' paid yet. They show up here once they pay.</p>' : '') +
+      waitP +
       '<h2 class="co-h">Posted <small>newest first</small></h2>' +
       '<ul class="co-list">' + (done.map(function (s) { return row(s, 'done'); }).join('') || '<li class="co-row open"><div class="co-who">None yet.</div></li>') + '</ul>' +
       '<h2 class="co-h">Group thank-you <small>All-Star and Gameday</small></h2>' +
-      '<div class="co-group"><p>No callout of their own. They go in next year\'s Thanksgiving post, and their logo is on the website now.</p>' + (group.join(' · ') || 'None paid yet.') + '</div>';
-    if (ed) wireCallouts(box, list);
+      '<div class="co-group"><p>No callout of their own. They go in next year\'s Thanksgiving post, and their logo is on the website now.</p>' + (group.join(' · ') || 'None paid yet.') + '</div>');
+    $$('#spCallouts [data-coview]').forEach(function (b) {
+      b.addEventListener('click', function () { S.coView = b.dataset.coview; S.coDay = ''; S.coOpen = 0; renderCallouts(); });
+    });
+    if (cal) wireCoCal(box, list, ed);
+    else if (ed) wireCallouts(box, list);
   }
   function wireCallouts(box, list) {
     $$('#spCallouts .co-row[data-corow]').forEach(function (li) {
