@@ -9,7 +9,18 @@
 
   var URL_ = (window.APP_CONFIG || {}).APPS_SCRIPT_URL;
   var MAX_FILE = 15 * 1024 * 1024;
-  var token = new URLSearchParams(location.search).get('t') || '';
+  var Q = new URLSearchParams(location.search);
+  var token = Q.get('t') || '';
+  // Sign-up for NEW sponsors: every level can be picked, the suggested one
+  // (MVP unless the link says ?level=) starts picked, they fill in their
+  // info, Save, then Finish and pay: pay now online, mail a check or money
+  // order, or submit now and pay later. ?join is the email invite's link:
+  // it saves to the board's sign-ups tab (Signup.gs). ?preview runs it with
+  // made-up levels and saves nothing, so the board can try it on a phone.
+  var PREVIEW = Q.has('preview');
+  var SIGNUP = PREVIEW || Q.has('join');
+  var savedInfo = null;  // sign-up: what they saved, for the pay step
+  var amountFor_ = '';   // sign-up: the level the amount box was last set for
   var $ = function (id) { return document.getElementById(id); };
   var P = null;          // what the backend sent
   var pick = '';         // the upgrade they picked, or '' for the level they paid for
@@ -46,6 +57,7 @@
   }
 
   function level() {
+    if (SIGNUP) return P.levels.filter(function (l) { return l.name === pick; })[0] || P.levels[0];
     var want = pick || P.paid.level;
     return P.levels.filter(function (l) { return l.name === want; })[0] || level0();
   }
@@ -87,6 +99,7 @@
   // highlighted as paid, higher ones with an Upgrade button for the
   // difference, lower ones greyed with no button. On a phone they swipe.
   function renderLevels() {
+    if (SIGNUP) { renderPicks(); return; }
     var html = P.levels.map(function (l, i) {
       var paid = l.state === 'paid', below = l.state === 'below', on = paid ? !pick : pick === l.name;
       var kind = paid && P.paid.inKind;
@@ -127,6 +140,119 @@
     if ($('writeup').value.length > lv.writeup) $('writeup').value = $('writeup').value.slice(0, lv.writeup);
     $('writeupCount').textContent = $('writeup').value.length;
     renderPay($('payBox'), pick ? lv : null);
+  }
+
+  // Sign-up: the same cards, each one pickable. The suggested level wears a
+  // "Most popular" badge; the picked one is highlighted with a button down
+  // to the form.
+  function renderPicks() {
+    var html = P.levels.map(function (l, i) {
+      var on = pick === l.name, pop = l.name === P.suggest;
+      var badge = on ? '<span class="lv-badge lv-badge-up">' + (pop ? 'Most popular · ' : '') + 'Your pick</span>'
+        : pop ? '<span class="lv-badge lv-badge-pop">Most popular</span>' : '';
+      var sub = !l.price ? 'You choose the amount' : l.plus ? money(l.price) + ' or more, for the ' + esc(P.season || '') + ' season'
+        : 'For the ' + esc(P.season || '') + ' season';
+      var act = on ? '<button type="button" class="btn primary lv-act" data-go="1"><span>Next: your info ↓</span></button>'
+        : '<button type="button" class="btn lv-act lv-choose" data-up="' + esc(l.name) + '"><span>Choose ' + esc(l.name) + '</span></button>';
+      var list = perks(l).map(function (p) {
+        return '<li class="' + (p[0] ? 'lv-yes' : 'lv-no') + '">' + esc(p[1]) + '</li>';
+      }).join('');
+      return '<li class="lv lv-up' + (on ? ' lv-on' : '') + (pop ? ' lv-pop' : '') + '"' + (on ? ' data-mine="1"' : '') + '>' +
+        badge + '<div class="lv-head"><div class="lv-name">' + esc(l.name) + '</div><div class="lv-tag">' + esc(tagline(l, i)) + '</div>' +
+        '<div class="lv-price">' + priceText(l) + '</div><div class="lv-sub">' + sub + '</div></div>' +
+        '<ul class="lv-perks">' + list + '</ul><div class="lv-foot">' + act + '</div></li>';
+    }).join('');
+    $('levelList').innerHTML = html;
+    alignRows();
+    var mine = $('levelList').querySelector('[data-mine]'), list = $('levelList');
+    if (mine && list.scrollWidth > list.clientWidth + 4) list.scrollLeft = mine.offsetLeft - (list.clientWidth - mine.offsetWidth) / 2;
+    var lv = level();
+    $('formFor').textContent = 'Your info for ' + lv.name + (lv.price ? ' (' + priceText(lv) + ')' : '') + '.';
+    // Gameday: any amount, asked for. Championship: $750 and up, starts at $750.
+    var any = !lv.price, plus = !!lv.plus;
+    $('amountWrap').classList.toggle('hidden', !any && !plus);
+    $('amount').min = any ? 1 : lv.price;
+    if (amountFor_ !== lv.name) { $('amount').value = plus ? lv.price : ''; amountFor_ = lv.name; }
+    $('amountHint').textContent = any ? 'Any amount helps.' : plus ? money(lv.price) + ' or more.' : '';
+    showFields();
+    $('writeup').maxLength = lv.writeup || 0;
+    $('writeupMax').textContent = lv.writeup || 0;
+    if ($('writeup').value.length > lv.writeup) $('writeup').value = $('writeup').value.slice(0, lv.writeup);
+    $('writeupCount').textContent = $('writeup').value.length;
+    $('payBox').classList.add('hidden');
+  }
+  function amountFor(lv) {
+    var a = Number($('amount').value);
+    return !lv.price || lv.plus ? (a > 0 ? a : lv.price) : lv.price;
+  }
+  function toForm() {
+    var f = $('pageForm'); f.classList.remove('hidden');
+    if (f.scrollIntoView) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Sign-up, after Save: what they picked and that their info is in, with
+  // Finish and pay.
+  function showSaved() {
+    var s = savedInfo;
+    ['pageForm', 'levels', 'keepBox'].forEach(function (id) { $(id).classList.add('hidden'); });
+    $('savedText').innerHTML = '<b>' + esc(s.business) + '</b>, ' + esc(s.level) + ' sponsor, ' + esc(money(s.amount)) +
+      '. Your info is in. Last step: choose how you\'d like to pay.';
+    $('saved').classList.remove('hidden');
+    window.scrollTo(0, 0);
+  }
+
+  // Finish and pay: the website pop-up's three choices. Card isn't the only
+  // way: a check or money order, or pay later, are just as good.
+  function popOpen() { $('payPop').classList.remove('hidden'); document.body.classList.add('pp-open'); popPick(); }
+  function popClose() { $('payPop').classList.add('hidden'); document.body.classList.remove('pp-open'); }
+  function popPick() {
+    var s = savedInfo;
+    $('ppBody').innerHTML =
+      '<div class="pp-done">You picked <b>' + esc(s.level) + '</b> (' + esc(money(s.amount)) + ') and we have your info for <b>' + esc(s.business) + '</b>.</div>' +
+      '<h2>How would you like to pay?</h2>' +
+      '<button type="button" class="pp-opt main" data-plan="online"><b>Pay now online</b><span>Card or bank account on our secure donation page.</span></button>' +
+      '<button type="button" class="pp-opt" data-plan="check"><b>Mail a check or money order</b><span>We\'ll show you who to make it out to and where to send it.</span></button>' +
+      '<button type="button" class="pp-opt" data-plan="later"><b>Submit now, pay later</b><span>Your spot is saved. We\'ll email you how to pay.</span></button>';
+  }
+  function envelope() {
+    var p = P.pay || {}, addr = String(p.address || '').split(/,\s*/), street = addr.shift() || '', city = addr.join(', ');
+    return '<div class="lv-check pp-env">' +
+      '<div><span>Payable to:</span><span>' + esc(p.checkTo || 'the league') + '</span></div>' +
+      (street ? '<div><span>Mail to:</span><span>' + esc(street) + (city ? '<br>' + esc(city) : '') + '</span></div>' : '') +
+      '<div><span>Amount:</span><span>' + esc(money(savedInfo.amount)) + '</span></div>' +
+      '<div><span>Memo:</span><span>' + esc(savedInfo.business) + ', ' + esc(savedInfo.level) + '</span></div></div>';
+  }
+  function popPlan(plan) {
+    var s = savedInfo, p = P.pay || {}, back = '<button type="button" class="keep-edit" data-back="1">Back to the choices</button>';
+    var body;
+    if (plan === 'online') {
+      body = '<h2>Pay ' + esc(money(s.amount)) + ' online</h2>' +
+        '<p>Our donation page opens in a new tab. Enter <b>' + esc(money(s.amount)) + '</b> and put <b>' + esc(s.business) + ', ' + esc(s.level) + ' sponsorship</b> in the note.</p>' +
+        (PREVIEW ? '<p class="pp-demo">Preview: in the live version this takes them to the donation page.</p>'
+          : /^https:\/\//.test(p.online || '') ? '<a class="btn primary pp-go" href="' + esc(p.online) + '" target="_blank" rel="noopener">Open the donation page</a>' : '');
+    } else if (plan === 'check') {
+      body = '<h2>Mail a check or money order</h2><p>Your ' + esc(s.level) + ' spot is saved. Send it here:</p>' + envelope();
+    } else {
+      body = '<h2>You\'re all set</h2><p>Your <b>' + esc(s.level) + '</b> spot is saved for <b>' + esc(s.business) + '</b>. We\'ll email you how to pay. ' +
+        'You can pay online, or by check or money order, any time before ' + esc(P.deadline || 'the season') + '.</p>';
+    }
+    $('ppBody').innerHTML = body + '<button type="button" class="btn primary pp-finish" data-finish="' + esc(plan) + '">Done</button>' + back;
+    savePlan(plan);
+  }
+  // The board sees how they chose to pay. The preview saves nothing.
+  function savePlan(plan) {
+    if (PREVIEW || !savedInfo.id) return;
+    call({ action: 'sponsorSignupPlan', id: savedInfo.id, choice: plan }).catch(function () { });
+  }
+  function popFinish(plan) {
+    popClose();
+    $('saved').classList.add('hidden');
+    $('doneText').textContent = plan === 'later'
+      ? 'Your ' + savedInfo.level + ' sponsorship is saved. Watch your email for how to pay.'
+      : plan === 'check' ? 'Your ' + savedInfo.level + ' sponsorship is saved. We\'ll email you when your check arrives.'
+      : 'Your ' + savedInfo.level + ' sponsorship is saved. We\'ll email you a receipt once your payment comes through.';
+    $('done').classList.remove('hidden');
+    window.scrollTo(0, 0);
   }
 
   // Line the cards up like a comparison table: the top part and each perk
@@ -207,7 +333,7 @@
     return !!(y && y.contact && ['jersey', 'logo', 'writeup', 'banner'].every(function (n) { return !lv[n] || y[n]; }));
   }
   function syncKeep() {
-    var on = !!(P && P.lastYear && !P.sent && !editing && !pick);
+    var on = !!(P && P.lastYear && !P.sent && !editing && !pick && !SIGNUP);
     $('keepBox').classList.toggle('hidden', !on);
     $('pageForm').classList.toggle('hidden', on || !P);
     $('lvNext').classList.toggle('hidden', on);
@@ -289,7 +415,58 @@
     syncKeep();
   }
 
+  // Made-up levels for the preview, the same as the league's packet. No
+  // sponsor's data: they type their own.
+  function demo() {
+    var L = function (name, price, o) { return Object.assign({ name: name, price: price, plus: false, jersey: false, logo: false, writeup: 0, banner: false, photo: false, social: 0, state: 'pick' }, o); };
+    var want = String(Q.get('level') || 'MVP');
+    var res = {
+      ok: true, signup: true, season: '2027', deadline: 'March 20', company: '',
+      levels: [L('Gameday', 0), L('All-Star', 300, { jersey: true, logo: true, writeup: 100 }),
+        L('MVP', 500, { jersey: true, logo: true, writeup: 300, banner: true, photo: true, social: 1 }),
+        L('Championship', 750, { plus: true, jersey: true, logo: true, writeup: 700, banner: true, photo: true, social: 2 })],
+      pay: { checkTo: 'Lunenburg Youth Baseball & Softball', address: 'PO Box 314, Lunenburg, MA 01462' }
+    };
+    res.suggest = res.levels.filter(function (l) { return l.name.toLowerCase() === want.toLowerCase(); }).length ? want : 'MVP';
+    res.suggest = res.levels.filter(function (l) { return l.name.toLowerCase() === res.suggest.toLowerCase(); })[0].name;
+    return res;
+  }
+  function showSignup(res) {
+    P = res; pick = res.suggest;
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.body.classList.add('signup');
+    document.title = 'Become an LYBS Sponsor';
+    $('pageTitle').innerHTML = 'Become a <span class="accent">Sponsor</span>';
+    $('greet').innerHTML = 'Thank you for supporting Lunenburg Youth Baseball &amp; Softball!<br>Pick a level, tell us about your business, then choose how to pay.' +
+      (PREVIEW ? '<br><span class="pp-demo">Preview: nothing you type here is saved or sent.</span>' : '');
+    document.querySelector('.lv-h').textContent = 'Choose your level';
+    $('lvNext').classList.add('hidden');
+    $('sendBtn').textContent = 'Save my info';
+    $('business').required = true;
+    var bl = $('business').parentNode; if (bl.firstChild && bl.firstChild.nodeType === 3) bl.firstChild.textContent = 'Business name ';
+    bl.insertBefore(Object.assign(document.createElement('span'), { className: 'req', textContent: '*' }), $('business'));
+    // A new sponsor may not have the logo handy: it can come later.
+    var logoReq = document.querySelector('[data-need="logo"] .req'); if (logoReq) logoReq.remove();
+    var logoHint = document.querySelector('[data-need="logo"] small'); if (logoHint) logoHint.textContent += ' No file handy? Send it later.';
+    $('sameBox').classList.add('hidden');
+    $('levels').classList.remove('hidden');
+    $('pageForm').classList.remove('hidden');
+    renderLevels();
+  }
+
   function load() {
+    if (PREVIEW) { showSignup(demo()); return; }
+    if (SIGNUP) {
+      call({ action: 'sponsorSignupGet' }).then(function (res) {
+        if (!res || !res.ok) throw new Error();
+        var want = String(Q.get('level') || '').toLowerCase();
+        res.levels.forEach(function (l) { if (l.name.toLowerCase() === want) res.suggest = l.name; });
+        showSignup(res);
+      }).catch(function () {
+        $('greet').textContent = "We couldn't load the sponsor levels. Check your connection and refresh, or email info@lunenburgybs.com.";
+      });
+      return;
+    }
     if (!token) {
       $('greet').textContent = 'This page needs the personal link from your LYBS receipt email. Please open it from there, or just reply to that email.';
       return;
@@ -316,9 +493,53 @@
     });
   }
 
+  function submitSignup(msg, lv) {
+    var need = [['business', 'your business name'], ['contactName', 'your name'], ['contactEmail', 'your email']];
+    if (lv.jersey) need.push(['jerseyName', 'the name for the jersey']);
+    if (lv.banner) need.push(['bannerChoice', 'a banner choice']);
+    for (var i = 0; i < need.length; i++) {
+      if (!$(need[i][0]).value.trim()) { msg.textContent = 'Please add ' + need[i][1] + '.'; $(need[i][0]).focus(); return; }
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($('contactEmail').value.trim())) {
+      msg.textContent = 'Please check your email address.'; $('contactEmail').focus(); return;
+    }
+    var amt = amountFor(lv);
+    if ((!lv.price || lv.plus) && !(amt >= Math.max(1, lv.price))) {
+      msg.textContent = lv.price ? 'Championship starts at ' + money(lv.price) + '.' : 'Please add the amount you\'d like to give.';
+      $('amount').focus(); return;
+    }
+    var info = { level: lv.name, amount: amt, business: $('business').value.trim(), email: $('contactEmail').value.trim() };
+    $('sendBtn').disabled = true; msg.textContent = 'Saving… big files can take a minute.';
+    if (PREVIEW) {
+      setTimeout(function () { $('sendBtn').disabled = false; msg.textContent = ''; savedInfo = info; showSaved(); }, 400);
+      return;
+    }
+    (lv.logo ? readFile($('logoFile'), 'logo') : Promise.resolve(null)).then(function (logo) {
+      return call({
+        action: 'sponsorSignup', from: 'email', level: lv.name, amount: amt, hp: $('hpBox') ? $('hpBox').value : '',
+        fields: {
+          business: $('business').value, contactName: $('contactName').value, contactEmail: $('contactEmail').value,
+          contactPhone: $('contactPhone').value, jerseyName: lv.jersey ? $('jerseyName').value : '',
+          website: $('website').value, facebook: $('facebook').value, instagram: $('instagram').value, otherSocial: $('otherSocial').value,
+          writeup: lv.writeup ? $('writeup').value : '', sponsoring: $('sponsoring').value,
+          bannerChoice: lv.banner ? $('bannerChoice').value : '', bannerText: lv.banner ? $('bannerText').value : '',
+          fileLink: $('fileLink').value, more: $('more').value
+        },
+        files: logo ? [logo] : []
+      });
+    }).then(function (res) {
+      if (!res || !res.ok) throw Object.assign(new Error(res && res.error), { fromBackend: true });
+      info.id = res.id; savedInfo = info; msg.textContent = ''; showSaved();
+    }).catch(function (err) {
+      msg.textContent = err && (err.fromBackend || /15 MB|read /.test(err.message)) && err.message
+        ? err.message : "That didn't save. Check your connection and tap Save again.";
+    }).finally(function () { $('sendBtn').disabled = false; });
+  }
+
   function submit(e) {
     e.preventDefault();
     var msg = $('formMsg'), lv = level();
+    if (SIGNUP) { submitSignup(msg, lv); return; }
     var need = [['contactName', 'your name'], ['contactEmail', 'your email']];
     if (lv.jersey && !sameCovers('jersey')) need.push(['jerseyName', 'the name for the jersey']);
     if (lv.banner && !sameCovers('banner')) need.push(['bannerChoice', 'a banner choice']);
@@ -368,9 +589,25 @@
   $('levelList').addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b || b.disabled) return;
+    if (SIGNUP && b.hasAttribute('data-go')) { toForm(); return; }
     pick = b.getAttribute('data-up') || '';
     renderLevels();
+    // Sign-up: choosing a level takes them straight down to their info.
+    if (SIGNUP) toForm();
   });
+  $('finishBtn').addEventListener('click', popOpen);
+  $('changeBtn').addEventListener('click', function () {
+    $('saved').classList.add('hidden'); $('levels').classList.remove('hidden'); $('pageForm').classList.remove('hidden'); renderLevels(); toForm();
+  });
+  $('ppClose').addEventListener('click', popClose);
+  $('payPop').addEventListener('click', function (e) {
+    if (e.target === $('payPop')) { popClose(); return; }
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-plan')) popPlan(b.getAttribute('data-plan'));
+    else if (b.hasAttribute('data-back')) popPick();
+    else if (b.hasAttribute('data-finish')) popFinish(b.getAttribute('data-finish'));
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('payPop').classList.contains('hidden')) popClose(); });
   $('bannerChoice').addEventListener('change', showChoice);
   $('sameLast').addEventListener('change', showFields);
   $('keepBtn').addEventListener('click', keep);

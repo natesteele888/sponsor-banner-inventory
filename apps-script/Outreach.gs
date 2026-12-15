@@ -18,6 +18,12 @@
  *
  * Nothing runs on a schedule and nothing goes out without that tap.
  *
+ * Which email (Dec 15): a business that's new to us gets the invite, one
+ * "Become a 2027 sponsor" button that opens the sign-up page (four levels,
+ * MVP picked, info, then pay now, by check or later; every sign-up lands on
+ * the "2027 Sponsor sign-ups" tab). A past sponsor still gets the thank-you
+ * email with the Become a Sponsor page and sign-up links.
+ *
  * Checks, per row, every time the list is read and again right before send:
  *   held (can't be picked): no email, an address that isn't one, no business
  *     name, already emailed from here, said no, marked do not contact (kept
@@ -41,6 +47,8 @@
  * Script Properties (all optional; nothing about a sponsor is in this file):
  *   OUTREACH_LEVELS_URL   the Become a Sponsor page (default below)
  *   OUTREACH_SIGNUP_URL   the sign-up form (default below)
+ *   OUTREACH_JOIN_URL     the sign-up page the invite's button opens
+ *                         (default: the app's sponsor.html?join)
  *   OUTREACH_PACKET_FILE  Drive file id of the packet PDF to attach
  *   OUTREACH_SIGN         the script owner's sign-off lines, e.g. "Nate Steele\nLYBS Director & Secretary"
  *   OUTREACH_SIGNS        optional sign-offs for other board members, as JSON:
@@ -64,6 +72,7 @@ function outreachSettings_() {
   var s = {
     levels: url('OUTREACH_LEVELS_URL', OUTREACH_LEVELS_DEFAULT),
     signup: url('OUTREACH_SIGNUP_URL', OUTREACH_SIGNUP_DEFAULT),
+    join: url('OUTREACH_JOIN_URL', APP_URL + 'sponsor.html?join'),
     packetFile: String(p.getProperty('OUTREACH_PACKET_FILE') || '').trim(),
     sign: String(p.getProperty('OUTREACH_SIGN') || 'Nate Steele\nLYBS Director & Secretary').replace(/\r/g, '').trim(),
     dayMax: Number(p.getProperty('OUTREACH_DAY_MAX')) || OUTREACH_DAY_MAX
@@ -247,7 +256,7 @@ function outreachCheck_(r, all, log, s) {
   var found = String(r.emailCell || '').match(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g) || [];
   if (!r.emailCell) hold.push('No email on the sheet.');
   else if (!email) hold.push('The email cell doesn’t hold an address ("' + r.emailCell.slice(0, 40) + '").');
-  if (!s.linksOk) hold.push('The sponsor page and sign-up links aren’t set.');
+  if (outreachInvite_(r) ? !s.join : !s.linksOk) hold.push('The sponsor page and sign-up links aren’t set.');
   if (log[companyKey_(r.company)]) hold.push('Already emailed from here on ' + log[companyKey_(r.company)].at + '.');
   if (/not spons|declin|^pass/i.test(r.contacted)) hold.push('The sheet says they’re not sponsoring.');
   if (isYes_(r.walk) || /^walk-?in/i.test(r.status)) hold.push('Marked walk-in only.');
@@ -292,6 +301,57 @@ function outreachHtml_(text) {
   }).join('') + '</div>';
 }
 
+// ---------- the invite: one button to the sign-up page ----------
+// New businesses get this one (Nate, Dec 15): a warm thank-you, who we are,
+// and one feather-blue "Become a 2027 sponsor" button to the sign-up page.
+// The link is the same for everyone and carries nothing about the business.
+
+function outreachInvite_(r) { return !outreachWhen_(r); }
+
+// The email for one row, as text and HTML: the invite for a new business,
+// the thank-you email for a past sponsor.
+function outreachMail_(r, greet, s) {
+  if (outreachInvite_(r) && s.join) {
+    var t = outreachInviteText_(r, greet, s, s.join);
+    return { text: t, html: outreachInviteHtml_(t, s.join), invite: true };
+  }
+  var text = outreachText_(r, greet, s);
+  return { text: text, html: outreachHtml_(text), invite: false };
+}
+
+function outreachInviteText_(r, greet, s, join) {
+  var name = String(s.sign || '').split('\n')[0].trim();
+  var when = outreachWhen_(r), past = !!when;
+  var biz = outreachBizName_(r) || r.company;
+  return [
+    'Hi ' + (greet || outreachGreet_(r)) + ',',
+    past
+      ? 'Thank you for sponsoring Lunenburg Youth Baseball & Softball ' + (when === 'last' ? 'last season' : 'in the past') + '. We’d love to have ' + biz + ' back with us for ' + SEASON + '.'
+      : 'Thank you for taking a minute to read this. I’m reaching out from Lunenburg Youth Baseball & Softball to see if ' + biz + ' would be interested in sponsoring our ' + SEASON + ' season.',
+    (name ? 'My name is ' + name + ', and I’m on the board. ' : '') + 'We’re a volunteer run, nonprofit league for kids in Lunenburg. Sponsors help us cover uniforms, equipment and field upkeep, and this year we’re working on new dugouts at Powell Field and getting the scoreboard at McNally Field checked out by an electrician and back up and running.',
+    'Signing up takes a few minutes: pick a level, add your business info, then pay online now, mail a check, or pay later.' +
+      (s.packetFile ? ' I’ve also attached our ' + SEASON + ' sponsorship packet.' : ''),
+    '[[BUTTON]]',
+    'We’re a 501(c)(3), so it’s tax deductible too. Let me know if you have any questions.',
+    s.sign || 'Lunenburg Youth Baseball & Softball'
+  ].join('\n\n').replace('[[BUTTON]]', 'Become a ' + SEASON + ' sponsor:\n' + join);
+}
+
+// The same words as HTML: the league logo on top, the link as one
+// feather-blue button (the logo's blue, no gold), nothing else linked.
+function outreachInviteHtml_(text, join) {
+  var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var logo = '<div style="margin:0 0 18px"><img src="' + esc(leagueLogoUrl_()) + '" width="168" height="70" alt="Lunenburg Youth Baseball &amp; Softball" style="display:block;width:168px;height:70px;border:0"></div>';
+  var btn = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr>' +
+    '<td style="border-radius:10px;background:#2E52E8">' +
+    '<a href="' + esc(join) + '" style="display:inline-block;padding:15px 28px;font:bold 17px Arial,Helvetica,sans-serif;color:#ffffff;text-decoration:none;border-radius:10px;border:1px solid #2E52E8">' +
+    'Become a ' + esc(SEASON) + ' sponsor &rarr;</a></td></tr></table>';
+  return '<div style="font:15px/1.5 Arial,Helvetica,sans-serif;color:#141a2b;max-width:560px">' + logo + text.split('\n\n').map(function (p) {
+    if (p.indexOf(join) >= 0) return btn;
+    return '<p style="margin:0 0 14px">' + esc(p).replace(/\n/g, '<br>') + '</p>';
+  }).join('') + '</div>';
+}
+
 // ---------- the app's calls ----------
 
 function outreachList() {
@@ -330,8 +390,8 @@ function outreachPreview(data) {
   if (!f.r) return fail('That row changed on the sheet. Refresh the list.');
   var pick = outreachPick_(data.sender === 'allow' ? 'allow' : 'mine');
   var s = outreachFor_(pick && pick.how), ck = outreachCheck_(f.r, f.all, outreachLog_(), s);
-  var greet = outreachGreet_(f.r), text = outreachText_(f.r, greet, s);
-  return ok({ subject: OUTREACH_SUBJECT, text: text, html: outreachHtml_(text), to: ck.email, greet: greet, past: outreachWhen_(f.r),
+  var greet = outreachGreet_(f.r), m = outreachMail_(f.r, greet, s);
+  return ok({ subject: OUTREACH_SUBJECT, text: m.text, html: m.html, invite: m.invite, to: ck.email, greet: greet, past: outreachWhen_(f.r),
               company: f.r.company, contact: f.r.contact, hold: ck.hold, look: ck.look, packet: !!s.packetFile,
               sign: s.sign.split('\n')[0] || '' });
 }
@@ -372,8 +432,8 @@ function outreachSend(data) {
       var to = ck.email.toLowerCase();
       if (seen[to]) { res.error = 'Same address as another one in this batch. Not sent.'; return; }
       if (left <= 0) { res.error = 'Today’s limit of ' + s.dayMax + ' is reached. Not sent.'; return; }
-      var text = outreachText_(r, outreachGreet_(r), s);
-      var o = { company: r.company, to: ck.email, subject: OUTREACH_SUBJECT, text: text, html: outreachHtml_(text),
+      var m = outreachMail_(r, outreachGreet_(r), s);
+      var o = { company: r.company, to: ck.email, subject: OUTREACH_SUBJECT, text: m.text, html: m.html,
                 name: String(s.sign.split('\n')[0] || RECEIPT_ORG) };
       if (pdf) o.attachments = [pdf];
       try {   // one sponsor, one To, no CC or BCC
@@ -452,11 +512,10 @@ function outreachCompose(data) {
   var f = outreachFind_(data);
   if (!f.r) return fail('That row changed on the sheet. Refresh the list.');
   var s = outreachFor_('compose'), ck = outreachCheck_(f.r, f.all, outreachLog_(), s);
-  if (!s.linksOk) return fail('The sponsor page and sign-up links aren’t set.');
   if (ck.hold.length) return fail(ck.hold[0]);
   if (String(data.email || '').toLowerCase() !== ck.email.toLowerCase()) return fail('The address on the sheet changed. Refresh the list.');
   if (ck.look.length && data.looked !== true) return fail('This one needs a look first.');
-  return ok({ to: ck.email, subject: OUTREACH_SUBJECT, text: outreachText_(f.r, outreachGreet_(f.r), s), from: pick.email });
+  return ok({ to: ck.email, subject: OUTREACH_SUBJECT, text: outreachMail_(f.r, outreachGreet_(f.r), s).text, from: pick.email });
 }
 
 // After the one-time Allow: a signed ticket for this one email, which opens
@@ -470,12 +529,11 @@ function outreachTicket(data) {
   var f = outreachFind_(data);
   if (!f.r) return fail('That row changed on the sheet. Refresh the list.');
   var log = outreachLog_(), s = outreachFor_('compose'), ck = outreachCheck_(f.r, f.all, log, s);
-  if (!s.linksOk) return fail('The sponsor page and sign-up links aren’t set.');
   if (ck.hold.length) return fail(ck.hold[0]);
   if (String(data.email || '').toLowerCase() !== ck.email.toLowerCase()) return fail('The address on the sheet changed. Refresh the list.');
   if (ck.look.length && data.looked !== true) return fail('This one needs a look first.');
   if (outreachSentToday_(log) >= s.dayMax) return fail('Today’s limit of ' + s.dayMax + ' is reached.');
-  var t = allowTicket_('outreach', { company: f.r.company, to: ck.email, subject: OUTREACH_SUBJECT, text: outreachText_(f.r, outreachGreet_(f.r), s),
+  var t = allowTicket_('outreach', { company: f.r.company, to: ck.email, subject: OUTREACH_SUBJECT, text: outreachMail_(f.r, outreachGreet_(f.r), s).text,
                                      name: String(s.sign.split('\n')[0] || '') }, { row: f.r.row, company: f.r.company, email: ck.email });
   return t.error ? fail(t.error) : ok({ open: t.url });
 }
