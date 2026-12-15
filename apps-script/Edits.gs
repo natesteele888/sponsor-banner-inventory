@@ -559,6 +559,70 @@ function sponsorFbCallout(data) {
   }
 }
 
+// Callouts tab (Nate, Dec 15): the day a paid MVP or Championship sponsor's
+// Facebook callout is planned for, and whether it's already scheduled in Meta
+// Business Suite. Two columns at the end of the sheet, made on first use:
+// "FB plan" (the day, as text) and "FB scheduled" (Yes or blank). An empty
+// day takes the sponsor off the schedule. Editors only, logged like every edit.
+var FBPLAN_HEAD = 'FB plan';
+var FBSCHED_HEAD = 'FB scheduled';
+function sponsorFbPlan(data) {
+  forgetBoardRows_();
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can change a row.');
+  if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  var day = String((data && data.day) || '').trim();
+  if (day) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day), d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+    if (!d || d.getMonth() !== Number(m[2]) - 1 || d.getFullYear() < 2020 || d.getTime() > Date.now() + 400 * 86400000)
+      return fail('Pick the day the callout is planned for.');
+  }
+  var sched = day && data && data.scheduled ? 'Yes' : '';
+  var sh = writableSponsorSheet_();
+  if (!sh) return fail('Editing is turned off right now.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return fail('Someone else is saving right now. Try again in a moment.');
+  try {
+    var t = sponsorHead_(sh), row = Number(data.row);
+    if (!(row > t.h0 + 1) || row > t.v.length) return fail('That row is no longer on the sheet. Refresh and try again.');
+    var cCo = -1;
+    t.head.forEach(function (h, i) { if (cCo < 0 && /^(company|business)/i.test(h)) cCo = i; });
+    if (cCo < 0 || companyKey_(t.v[row - 1][cCo]) !== companyKey_(data.company)) return fail('That row changed since you opened it. Refresh and try again.');
+    var width = 0;
+    t.head.forEach(function (h, i) { if (h) width = i + 1; });
+    var col = function (re, head, want) {
+      var c = -1;
+      t.head.forEach(function (h, i) { if (c < 0 && re.test(h)) c = i; });
+      if (c < 0 && want) {
+        c = width++;
+        if (c + 1 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+        sh.getRange(t.h0 + 1, c + 1).setValue(head);
+      }
+      return c;
+    };
+    var read = function (c) {
+      var raw = c >= 0 && c < t.head.length ? t.v[row - 1][c] : '';
+      return raw instanceof Date ? Utilities.formatDate(raw, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(raw || '').trim();
+    };
+    var cDay = col(/^(fb|facebook) ?plan/i, FBPLAN_HEAD, !!day);
+    var cSch = col(/^(fb|facebook) ?sched/i, FBSCHED_HEAD, !!sched);
+    var changes = [];
+    if (cDay >= 0 && read(cDay) !== day) {
+      changes.push({ company: t.v[row - 1][cCo], what: FBPLAN_HEAD, from: read(cDay), to: day });
+      // Kept as plain text so it reads the same everywhere (no time zone shift).
+      sh.getRange(row, cDay + 1).setNumberFormat('@').setValue(day);
+    }
+    if (cSch >= 0 && read(cSch) !== sched) {
+      changes.push({ company: t.v[row - 1][cCo], what: FBSCHED_HEAD, from: read(cSch), to: sched });
+      sh.getRange(row, cSch + 1).setValue(sched);
+    }
+    if (!changes.length) return ok({ message: 'Nothing changed.', changed: 0 });
+    logChanges_(sh, changes);
+    return ok({ message: day ? 'Callout day saved.' : 'Taken off the callout schedule.', changed: changes.length });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // The printable sponsorship form for walk-ins. The file stays in the league's
 // Drive (its id in the WALKIN_FORM_ID Script Property); signed-in board
 // members get its bytes to open and print. Never stored in this public site.
