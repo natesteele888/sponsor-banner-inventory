@@ -1004,3 +1004,41 @@ span.sp-came { cursor: default; }
 .sp-subsec { list-style: none; margin: 14px 0 4px; padding: 0 2px; font-size: 14px; font-weight: 700; color: var(--ink2); display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .sp-subsec .hint { font-weight: 400; font-size: 13px; }
 .sp-pay-next.sent { color: var(--ink2); }
+
+/* ---------- Sign-up for new sponsors (sponsor.html, sign-up mode) ---------- */
+.lv-badge-pop { background: #2E52E8; color: #fff; }
+/* Sign-up uses the logo's feather blue where the app uses mustard. */
+body.intake.signup { --gold: #8297F1; --gold-bg: rgba(130,151,241,.14); }
+.lv-pop:not(.lv-on) { border-color: var(--gold); }
+.lv-choose { justify-content: center; }
+.form label.amount input { font-size: 18px; font-weight: 600; }
+.saved { border-color: var(--green); gap: 10px; }
+.saved h2 { margin: 0; font-size: 20px; }
+.saved p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink); }
+.saved .btn.primary { min-height: 52px; font-size: 17px; justify-content: center; }
+.pp-demo { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--gold); }
+body.pp-open { overflow: hidden; }
+.pp { position: fixed; inset: 0; z-index: 50; background: rgba(4,10,24,.72); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.pp.hidden { display: none; }
+.pp-box { background: var(--card); color: var(--ink); width: min(560px, 100%); max-height: 92vh; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.45); border: 1px solid var(--line); }
+.pp-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--blue); color: #fff; }
+.pp-bar b { font-size: 17px; }
+.pp-bar > span:not(.pp-steps) { font-size: 13px; opacity: .9; }
+.pp-steps { display: flex; gap: 5px; margin-left: auto; }
+.pp-steps i { width: 22px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.35); }
+.pp-steps i.on { background: #fff; }
+.pp-x { background: none; border: 0; color: #fff; font-size: 28px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.pp-body { overflow: auto; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.pp-body h2 { margin: 4px 0 0; font-size: 22px; line-height: 1.2; }
+.pp-body p { margin: 0; font-size: 15px; line-height: 1.45; }
+.pp-done { background: var(--blue-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 15px; line-height: 1.45; }
+.pp-opt { display: block; width: 100%; text-align: left; padding: 14px 16px; border: 2px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); cursor: pointer; font: inherit; }
+.pp-opt b { display: block; font-size: 17px; margin-bottom: 2px; }
+.pp-opt span { font-size: 14px; color: var(--ink2); }
+.pp-opt:hover, .pp-opt:focus-visible { border-color: var(--blue); }
+.pp-opt.main { background: var(--blue); border-color: var(--blue); color: #fff; padding: 18px 16px; }
+.pp-opt.main b { font-size: 19px; }
+.pp-opt.main span { color: rgba(255,255,255,.88); }
+.pp-env { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; }
+.pp-finish, .pp-go { min-height: 48px; justify-content: center; }
+.hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
