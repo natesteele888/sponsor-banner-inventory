@@ -511,6 +511,54 @@ function sponsorCameIn(data) {
   }
 }
 
+// Facebook sponsor callout done (Nate, Dec 15): MVP and Championship
+// sponsors each get their own callout post, and the app shows a green check
+// once it's out. This column holds the day it went out (yyyy-mm-dd), or
+// blank. Editors only. The sheet gets an "FB callout" column at the end the
+// first time it's used, the same way "Came in by" did. Posts nothing.
+var FBCALLOUT_HEAD = 'FB callout';
+function sponsorFbCallout(data) {
+  forgetBoardRows_();
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can change a row.');
+  if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  var nv = String((data && data.day) || '').trim();
+  if (nv) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(nv), d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+    if (!d || d.getMonth() !== Number(m[2]) - 1 || d.getFullYear() < 2020 || d.getTime() > Date.now() + 86400000)
+      return fail('Pick the day the callout went out (not a future day).');
+  }
+  var sh = writableSponsorSheet_();
+  if (!sh) return fail('Editing is turned off right now.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return fail('Someone else is saving right now. Try again in a moment.');
+  try {
+    var t = sponsorHead_(sh), row = Number(data.row);
+    if (!(row > t.h0 + 1) || row > t.v.length) return fail('That row is no longer on the sheet. Refresh and try again.');
+    var cCo = -1;
+    t.head.forEach(function (h, i) { if (cCo < 0 && /^(company|business)/i.test(h)) cCo = i; });
+    if (cCo < 0 || companyKey_(t.v[row - 1][cCo]) !== companyKey_(data.company)) return fail('That row changed since you opened it. Refresh and try again.');
+    var c = -1;
+    t.head.forEach(function (h, i) { if (c < 0 && /^(fb|facebook) ?call ?out/i.test(h)) c = i; });
+    if (c < 0) {
+      if (!nv) return ok({ message: 'Nothing changed.', changed: 0 });
+      var width = 0;
+      t.head.forEach(function (h, i) { if (h) width = i + 1; });
+      c = width;
+      if (c + 1 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+      sh.getRange(t.h0 + 1, c + 1).setValue(FBCALLOUT_HEAD);
+    }
+    var raw = c < t.head.length ? t.v[row - 1][c] : '';
+    var was = raw instanceof Date ? Utilities.formatDate(raw, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(raw || '');
+    if (was === nv) return ok({ message: 'Nothing changed.', changed: 0 });
+    // Kept as plain text so it reads the same everywhere (no time zone shift).
+    sh.getRange(row, c + 1).setNumberFormat('@').setValue(nv);
+    logChanges_(sh, [{ company: t.v[row - 1][cCo], what: FBCALLOUT_HEAD, from: was, to: nv }]);
+    return ok({ message: nv ? 'Facebook callout marked done.' : 'Facebook callout mark taken off.', changed: 1 });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // The printable sponsorship form for walk-ins. The file stays in the league's
 // Drive (its id in the WALKIN_FORM_ID Script Property); signed-in board
 // members get its bytes to open and print. Never stored in this public site.
