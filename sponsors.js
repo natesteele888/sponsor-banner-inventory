@@ -4449,7 +4449,10 @@
     return !!(it && it.dnc) || /^do not contact/i.test(String(s.notes || '').trim());
   }
   function mineGone(s) { return /^not sponsoring/i.test(String(s.status || '')) || mineDnc(s); }
-  function mineList() { return S.book && S.me ? sponsors().filter(isMine) : []; }
+  function mineList() {
+    var me = String(S.me || '').trim().toLowerCase();
+    return S.book && me ? sponsors().filter(function (s) { return String(s.owner || '').trim().toLowerCase() === me; }) : [];
+  }
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
   function mineDraft(s) {
     var hi = firstName(s.contact);
