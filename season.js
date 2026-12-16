@@ -35,12 +35,12 @@
   function toBuy(r) { return isOrder(r) && isPaid(r) && !isMatchNeeded(r); }
 
   function matches(r) {
-    if (S.filter === 'order') return isOrder(r);
-    if (S.filter === 'stock') return isStock(r);
+    if (S.filter === 'order') return isToOrder(r);
+    if (S.filter === 'stock') return isStockNow(r);
     if (S.filter === 'ready') return isReady(r);
     if (S.filter === 'design') return isDesign(r);
     if (S.filter === 'unpaid') return isUnpaid(r);
-    if (S.filter === 'waiting') return isWaiting(r);
+    if (S.filter === 'waiting') return isWaitingNow(r);
     if (S.filter === 'received') return r.requestStatus === 'Info received';
     if (S.filter === 'match') return isMatchNeeded(r);
     if (S.filter === 'sponsors') return isSponsor(r);
@@ -70,14 +70,13 @@
 
   function render() {
     var esc = A().esc, badge = A().badge, facts = A().facts;
+    // Four numbers (Nate, Dec 16: "how many of our sponsors need banners, how
+    // many we have in stock, which ones we need to order, and who's waiting").
     $('#seasonSummary').innerHTML =
-      stat(count(isSponsor), 'banner sponsors', 'all') +
-      stat(count(isUnpaid), 'waiting on payment', 'unpaid') +
-      stat(count(isOrder), 'to order', 'order') +
-      stat(count(isStock), 'from stock', 'stock') +
-      stat(count(isWaiting), 'waiting on info', 'waiting') +
-      stat(count(isReady), 'ready to order', 'ready') +
-      stat(count(isDesign), 'need a design', 'design');
+      stat(count(needsBanner), 'need banners', 'all') +
+      stat(count(isStockNow), 'from stock', 'stock') +
+      stat(count(isToOrder), 'to order', 'order') +
+      stat(count(isWaitingNow), 'waiting on info', 'waiting');
     // Every count opens who's behind it.
     $$('#seasonSummary [data-show]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -88,7 +87,6 @@
       });
     });
     renderOrder();
-    renderStock();
 
     // "1000" on the sheet reads as $1,000; anything else shows as written.
     var dollars = function (v) {
@@ -131,44 +129,66 @@
     return m ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + (+m[3]) : String(s);
   }
 
-  // What this year's new banners will cost: the paid ones still to buy, at the
-  // per-banner price kept in the backend's settings. Pricing only.
+  // Who needs a banner this season: every banner sponsor but a second banner
+  // or a row still waiting on a match.
+  function needsBanner(r) { return isSponsor(r) && !isMatchNeeded(r); }
+  // Covered by a banner on file, so nothing to order.
+  // A banner to buy: a sponsor's own or a second one.
+  function isToOrder(r) { return isOrder(r) && !isMatchNeeded(r); }
+  function isStockNow(r) { return needsBanner(r) && !isOrder(r) && isStock(r); }
+  // Not decided yet: no packet back, or not paid yet.
+  function isWaitingNow(r) { return needsBanner(r) && !isOrder(r) && !isStockNow(r); }
+  // The banner on file for a sponsor using one from stock: the one picked, or the best match.
+  function stockBanner(r) {
+    if (r.assignedBannerId) {
+      var b = A().banners().find(function (x) { return String(x.id) === String(r.assignedBannerId); });
+      if (b) return b;
+    }
+    return suggestions(r).filter(reusable)[0] || suggestions(r)[0] || null;
+  }
+  // The 2027 banners at a glance (Nate, Dec 16: "just simplify it a little
+  // bit"): what to order and whether a design is in, who's covered from stock
+  // with the banner showing, and who we're waiting on. Tap a name to open it.
   function renderOrder() {
     var box = $('#seasonOrder');
     if (!box) return;
-    var esc = A().esc, buy = S.rows.filter(toBuy), n = buy.length, o = S.order || {};
-    if (!n) { box.innerHTML = ''; box.classList.add('hidden'); return; }
-    var money = function (v) { return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-    var ready = buy.filter(isReady).length, design = buy.filter(isDesign).length, open = n - ready - design;
-    box.classList.remove('hidden');
-    // Each banner to order, by name, with what it's waiting on (Nate, Nov 30:
-    // "it doesn't tell me which banners need to be ordered"). Tap one to open it.
-    var why = function (r) {
-      var good = suggestions(r).filter(reusable);
-      if (/reuse|last season|same banner/i.test(String(r.bannerChoice || '')) && good.length)
-        return 'They asked to reuse their banner, and a good one is in stock. Use that instead of ordering?';
-      if (isReady(r)) return 'Ready to order: their print file is in hand.';
-      if (r.design === 'Design needed') return 'Needs a design before it can be ordered.';
-      if (r.design === 'Check with sponsor') return 'Check with the sponsor before ordering.';
-      return 'Waiting on their info packet.';
+    var esc = A().esc, o = S.order || {};
+    var byName = function (a, b) { return String(a.company).localeCompare(String(b.company)); };
+    var order = S.rows.filter(isToOrder).sort(byName);
+    var stock = S.rows.filter(isStockNow).sort(byName);
+    var wait = S.rows.filter(isWaitingNow).sort(byName);
+    if (!order.length && !stock.length && !wait.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    var money = function (v) { return '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }); };
+    var paidOrder = order.filter(toBuy).length;
+    var design = function (r) {
+      if (!isPaid(r)) return ['Waiting on payment', 'muted'];
+      if (isReady(r)) return ['Design provided', 'ok'];
+      if (r.design === 'Design needed') return ['Design needed', 'warn'];
+      if (r.design === 'Check with sponsor') return ['Check with sponsor', 'warn'];
+      return ['Waiting on their packet', 'muted'];
     };
-    var list = buy.slice().sort(function (a, b) { return String(a.company).localeCompare(String(b.company)); });
-    box.innerHTML = '<h3>' + n + ' new banner' + (n === 1 ? '' : 's') + ' to order' +
-      (o.each ? ': about ' + money(n * o.each) : '') + '</h3>' +
-      '<p class="hint">' + [ready ? ready + ' ready to order' : '', design ? design + ' need a design first' : '',
-        open ? open + ' waiting on their info packet' : ''].filter(Boolean).join(', ') + '.</p>' +
-      '<ul class="so-list">' + list.map(function (r) {
-        // A banner they asked to reuse shows the one in stock; a new one has nothing to show yet.
-        var stock = /reuse|last season|same banner/i.test(String(r.bannerChoice || '')) ? suggestions(r).filter(reusable)[0] : null;
-        return '<li class="so-li">' + thumb(stock, stock ? '' : 'New banner, no picture yet') + '<button type="button" class="so-item" data-key="' + esc(r.key) + '">' +
-          '<b>' + esc(r.company) + '</b>' + (o.each ? '<span class="so-cost">' + money(o.each) + '</span>' : '') +
-          '<span class="so-why' + (isReady(r) ? ' ok' : '') + '">' + esc(why(r)) + '</span>' +
-          (r.bannerChoice && !isExtra(r) ? '<span class="so-said">They asked: ' + esc(String(r.bannerChoice).slice(0, 80)) + '</span>' : '') +
-          '</button></li>';
-      }).join('') + '</ul>' +
-      (o.each ? '<p class="hint">About ' + money(o.each) + ' a banner all in' + (o.vendor ? ' at ' + esc(o.vendor) : '') + '. ' + esc(o.note) + '</p>'
-        : '<p class="hint">Set the per-banner price in the backend settings to see the cost.</p>') +
-      '<p class="hint">Pricing only. Nothing is ordered from here.</p>';
+    var name = function (r) { return '<button type="button" class="so-item sb-name" data-key="' + esc(r.key) + '"><b>' + esc(r.company) + '</b>' + (isExtra(r) ? ' <span class="hint">(second banner)</span>' : '') + '</button>'; };
+    var sec = function (title, n, extra, body) {
+      return '<section class="sb-sec"><h3>' + title + ' <span class="sp-sec-n">' + n + '</span>' + (extra ? ' <span class="sb-extra">' + extra + '</span>' : '') + '</h3>' + body + '</section>';
+    };
+    box.classList.remove('hidden');
+    box.innerHTML =
+      sec('To order', order.length, o.each && paidOrder ? 'about ' + money(paidOrder * o.each) : '',
+        order.length ? '<ul class="sb-list">' + order.map(function (r) {
+          var d = design(r);
+          return '<li class="sb-row">' + name(r) + '<span class="badge ' + d[1] + '">' + esc(d[0]) + '</span></li>';
+        }).join('') + '</ul>' : '<p class="hint">Nothing to order right now.</p>') +
+      sec('From stock', stock.length, '',
+        stock.length ? '<ul class="sb-list sb-stock">' + stock.map(function (r) {
+          var b = stockBanner(r);
+          return '<li class="sb-row">' + thumb(b, 'No picture on file') + name(r) +
+            (b && !r.assignedBannerId ? '<span class="so-said">Best match, not picked yet</span>' : '') + '</li>';
+        }).join('') + '</ul>' : '<p class="hint">Nobody is set to use a banner from stock yet.</p>') +
+      sec('Waiting on info', wait.length, '',
+        wait.length ? '<p class="sb-names">' + wait.map(function (r) {
+          return '<button type="button" class="so-item sb-chip" data-key="' + esc(r.key) + '">' + esc(r.company) + (!isPaid(r) ? ' <span class="hint">(not paid)</span>' : r.requestStatus === 'Info received' ? ' <span class="hint">(info in, banner not picked)</span>' : '') + '</button>';
+        }).join('') + '</p>' : '<p class="hint">Nobody. Every banner is decided.</p>') +
+      (o.each ? '<p class="hint">About ' + money(o.each) + ' a banner' + (o.vendor ? ' at ' + esc(o.vendor) : '') + ', paid ones only. Pricing only: nothing is ordered from here.</p>' : '');
     $$('#seasonOrder .so-item').forEach(function (b) { b.addEventListener('click', function () { open(b.dataset.key); }); });
     wireThumbs('#seasonOrder');
   }
@@ -208,45 +228,6 @@
   // A banner on file is good to use again unless its condition says it's worn
   // out (Nate, Nov 30: "basically yes or no if the banner is good to use").
   function reusable(b) { return !/poor|damag|torn|faded|replace|reprint|bad/i.test(String(b.condition || '')); }
-  // Every banner on file, good to reuse or not, and whether that sponsor is
-  // in for 2027. A worn one needs a new banner if they come back.
-  function renderStock() {
-    var box = $('#seasonStock');
-    if (!box) return;
-    var esc = A().esc, all = (A().banners() || []).slice();
-    if (!all.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
-    // The whole name has to line up, not just its start, so two groups that
-    // both begin with the town's name don't count as one.
-    var bare = function (n) { return nameKey(String(n || '').replace(/\([^)]*\)/g, ' ')); };
-    var inFor = function (b) {
-      var k = bare(b.sponsorName);
-      return S.rows.some(function (r) {
-        if (isExtra(r) || isMatchNeeded(r)) return false;
-        if (String(r.assignedBannerId) === String(b.id)) return true;
-        var c = bare(r.company);
-        var lo = Math.min(k.length, c.length), hi = Math.max(k.length, c.length);
-        return !!k && !!c && (k === c || (lo >= 6 && lo / hi >= 0.6 && (k.indexOf(c) === 0 || c.indexOf(k) === 0)));
-      });
-    };
-    all.sort(function (a, b) {
-      return (reusable(a) ? 1 : 0) - (reusable(b) ? 1 : 0) || (inFor(b) ? 1 : 0) - (inFor(a) ? 1 : 0) || String(a.sponsorName).localeCompare(String(b.sponsorName));
-    });
-    var bad = all.filter(function (b) { return !reusable(b); }).length;
-    box.classList.remove('hidden');
-    box.innerHTML = '<details' + (S.stockOpen ? ' open' : '') + '><summary><h3>Banners in stock: ' + all.length + '</h3></summary>' +
-      '<p class="hint">' + (all.length - bad) + ' good to use again' + (bad ? ', ' + bad + (bad === 1 ? ' needs' : ' need') + ' a new one if they come back' : '') + '.</p>' +
-      '<ul class="so-list">' + all.map(function (b) {
-        var ok = reusable(b), back = inFor(b);
-        return '<li class="st-item">' + thumb(b) + '<b>' + esc(b.sponsorName) + '</b>' +
-          '<span class="st-ok' + (ok ? ' ok' : ' no') + '">' + (ok ? '\ud83d\udc4d Reuse: yes' : 'Reuse: no') + '</span>' +
-          '<span class="so-said">' + esc([b.condition || 'Condition not noted', back ? 'In for 2027' : '', b.hung ? 'Hung' : ''].filter(Boolean).join(' \u00b7 ')) +
-          (ok ? '' : '. Needs a new banner if they sponsor again.') + '</span></li>';
-      }).join('') + '</ul></details>';
-    var d = box.querySelector('details');
-    d.addEventListener('toggle', function () { S.stockOpen = d.open; if (d.open) A().loadThumbs(); });
-    wireThumbs('#seasonStock');
-  }
-
   function stat(n, label, show) {
     var on = show && S.filter === show && show !== 'all' ? ' on' : '';
     return show

@@ -75,7 +75,7 @@
     try {
       for (var i = localStorage.length - 1; i >= 0; i--) {
         var k = localStorage.key(i);
-        if (k && k.indexOf(KEEP_PREFIX) === 0) localStorage.removeItem(k);
+        if (k && (k.indexOf(KEEP_PREFIX) === 0 || k.indexOf('lybsThumb1:') === 0)) localStorage.removeItem(k);
       }
     } catch (e) { }
   }
@@ -328,25 +328,76 @@
 
   function loadThumb(el) {
     var fileId = el.dataset.thumb;
-    if (!fileId) return;
+    if (!fileId || el.dataset.asked) return;
+    el.dataset.asked = '1';
     fetchImage(fileId, 'thumb').then(function (dataUri) {
-      if (!dataUri) return;
+      if (!dataUri || !el.isConnected) return;
       var img = document.createElement('img');
+      img.decoding = 'async';
       img.src = dataUri;
       img.alt = '';
       el.replaceWith(img);
     });
   }
 
+  // Banner pictures were slow (Nate, Dec 16): each one is a trip to the
+  // backend. Now a small copy of each list picture is kept on this device,
+  // so it shows at once next time, and only a few are asked for at a time,
+  // so the ones on screen come first.
+  var THUMB_KEY = 'lybsThumb1:', THUMB_PX = 240, THUMB_AT_ONCE = 4, thumbQueue = [], thumbBusy = 0;
+  function thumbKept(id) { try { return localStorage.getItem(THUMB_KEY + id) || ''; } catch (e) { return ''; } }
+  function keepThumb(id, uri) {
+    try { localStorage.setItem(THUMB_KEY + id, uri); } catch (e) {
+      // Out of room: drop the kept pictures and keep going without them.
+      try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(THUMB_KEY) === 0) localStorage.removeItem(k); }); } catch (e2) { }
+    }
+  }
+  // A smaller JPEG for the list: about 240 pixels wide, plenty for a card.
+  function shrink(uri) {
+    return new Promise(function (done) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth, h = img.naturalHeight;
+          if (!w || !h || w <= THUMB_PX) { done(uri); return; }
+          var c = document.createElement('canvas');
+          c.width = THUMB_PX; c.height = Math.round(h * THUMB_PX / w);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var out = c.toDataURL('image/jpeg', 0.72);
+          done(out.length < uri.length ? out : uri);
+        } catch (e) { done(uri); }
+      };
+      img.onerror = function () { done(uri); };
+      img.src = uri;
+    });
+  }
+  function nextThumb() {
+    while (thumbBusy < THUMB_AT_ONCE && thumbQueue.length) {
+      var job = thumbQueue.shift();
+      thumbBusy++;
+      job().then(function () { thumbBusy--; nextThumb(); }, function () { thumbBusy--; nextThumb(); });
+    }
+  }
   function fetchImage(driveFileId, size) {
     var key = driveFileId + ':' + size;
     if (state.imageCache[key]) return Promise.resolve(state.imageCache[key]);
-    return apiGet({ action: 'image', id: driveFileId, size: size }).then(function (res) {
-      if (!res.ok) return null;
-      var uri = 'data:' + res.mime + ';base64,' + res.base64;
-      state.imageCache[key] = uri;
-      return uri;
-    }).catch(function () { return null; });
+    var get = function () {
+      return apiGet({ action: 'image', id: driveFileId, size: size }).then(function (res) {
+        if (!res.ok) return null;
+        var uri = 'data:' + res.mime + ';base64,' + res.base64;
+        return size === 'thumb' ? shrink(uri).then(function (small) { keepThumb(driveFileId, small); return small; }) : uri;
+      }).then(function (uri) {
+        if (uri) state.imageCache[key] = uri;
+        return uri;
+      }).catch(function () { return null; });
+    };
+    if (size !== 'thumb') return get();
+    var kept = thumbKept(driveFileId);
+    if (kept) { state.imageCache[key] = kept; return Promise.resolve(kept); }
+    return new Promise(function (done) {
+      thumbQueue.push(function () { return get().then(done); });
+      nextThumb();
+    });
   }
 
   // ---------- detail sheet ----------

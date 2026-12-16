@@ -303,26 +303,28 @@
     { k: 'prize', t: 'Hit-a-thon prize', s: 'Prize', h: 'Giving a prize or gift certificate for the Hit-a-thon instead of money. Not counted in the money.', noTile: true },
     { k: 'contacted', t: 'Contacted, waiting on reply', s: 'Contacted', h: 'Reached out to, no answer yet.' }
   ];
-  var SEC_SHUT_DEFAULT = { contacted: true };
-  var SEC_KEY = 'lybsSpSecShut';
-  function secShut() {
-    var v = null;
-    try { v = JSON.parse(localStorage.getItem(SEC_KEY) || 'null'); } catch (e) { }
-    return v && typeof v === 'object' ? v : Object.assign({}, SEC_SHUT_DEFAULT);
+  // The sections are tabs across the top, one shown at a time (Nate, Dec 16:
+  // "a tabbed module ... where you can choose from the top"). The last tab
+  // picked is kept on this phone.
+  var SEC_TAB_KEY = 'lybsSpSecTab';
+  function secTab(items) {
+    var k = S.secTab;
+    if (!k) { try { k = localStorage.getItem(SEC_TAB_KEY) || ''; } catch (e) { k = ''; } }
+    if (STAGES.some(function (g) { return g.k === k; })) return k;
+    var first = STAGES.filter(function (g) { return (items || []).some(function (s) { return stageOf(s) === g.k; }); })[0];
+    return (first || STAGES[0]).k;
   }
-  function setSecShut(k, shut) {
-    var v = secShut(); v[k] = !!shut;
-    try { localStorage.setItem(SEC_KEY, JSON.stringify(v)); } catch (e) { }
-  }
-  // Fold one section open or shut in place, without redrawing the list.
-  function showSec(k, open) {
-    var sec = document.querySelector('#spList .sp-sec[data-stage="' + k + '"]');
-    if (!sec) return;
-    sec.classList.toggle('shut', !open);
-    var b = sec.querySelector('.sp-sec-btn');
-    if (b) b.setAttribute('aria-expanded', String(open));
-    $$('#spList .season-card[data-stage="' + k + '"], #spList .sp-subsec[data-stage="' + k + '"]').forEach(function (c) { c.hidden = !open; });
-    setSecShut(k, !open);
+  // Show one section's tab in place, without redrawing the list.
+  function showSec(k) {
+    S.secTab = k;
+    try { localStorage.setItem(SEC_TAB_KEY, k); } catch (e) { }
+    $$('#spList .sp-stage-tab').forEach(function (b) {
+      var on = b.dataset.tab === k;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    $$('#spList .sp-sec, #spList .season-card[data-stage], #spList .sp-subsec').forEach(function (c) { c.hidden = c.dataset.stage !== k; });
   }
   function stageOf(s) {
     if (!s) return '';
@@ -1219,12 +1221,10 @@
 
   function renderNudges() {
     var box = $('#spNudges'), esc = A().esc, N = S.nudges;
-    // Paid sponsors still waiting on their info packet sit in this tab too.
-    var pk = packetWaiting(), pkBox = pk ? '<div class="pk-box">' + pk + '</div>' : '';
-    S.pkLast = pk;
+    // The follow-up rounds sit under Outreach > Follow-ups (Nate, Dec 16: no More tab).
     if (!N || !N.rounds || !N.rounds.length) {
-      box.innerHTML = pkBox;
-      box.classList.toggle('hidden', !pkBox);
+      box.innerHTML = '';
+      box.classList.add('hidden');
       applyMode();
       return;
     }
@@ -1263,7 +1263,7 @@
       '<details class="rc-more"><summary>Schedule</summary><ul class="rc-list">' + N.rounds.map(function (r) {
         return '<li class="rc-item" data-round="' + esc(r.date) + '"><div class="rc-who"><b>' + esc(fmtDay(r.date)) + '</b><span>' + esc(r.label) + '</span></div>' +
           '<div class="rc-acts"><button class="btn small" data-nd="sample" type="button">Preview</button></div><div class="rc-msg" role="status"></div><div class="rc-preview hidden"></div></li>';
-      }).join('') + '</ul></details></details>' + pkBox;
+      }).join('') + '</ul></details></details>';
     keepOpen(box, 'ndOpen');
     box.classList.remove('hidden');
     applyMode();
@@ -1570,6 +1570,16 @@
   }
   // Paid, but no packet back yet. The receipt carries their packet link, so
   // one whose receipt hasn't gone out hasn't got the link yet.
+  // Paid sponsors still waiting on their info packet: under Receipts & packets
+  // (Nate, Dec 16: no More tab). Redrawn only when the list changes.
+  function renderPkWait() {
+    var box = $('#spPkWait'); if (!box) return;
+    var pk = packetWaiting();
+    S.pkLast = pk;
+    box.innerHTML = pk ? '<div class="pk-box">' + pk + '</div>' : '';
+    box.classList.toggle('hidden', !pk);
+    applyMode();
+  }
   function packetWaiting() {
     if (!S.book || !S.packets) return '';
     var esc = A().esc;
@@ -1653,8 +1663,8 @@
   function renderPackets() {
     var box = $('#spPackets'), esc = A().esc, P = S.packets;
     if (!P) { box.classList.add('hidden'); return; }
-    // The paid sponsors still waiting on theirs are listed under Follow-ups.
-    renderNudges();
+    // The paid sponsors still waiting on theirs are listed under Receipts & packets.
+    renderPkWait();
     if (!P.rows.length) {
       box.innerHTML = '';
       box.classList.add('hidden');
@@ -2650,8 +2660,9 @@
       S.owner = ''; S.area = ''; S.search = '';
       var sb0 = $('#spSearch'); if (sb0) sb0.value = '';
       if (S.mode) goList(); else render();
-      var sec = $('#spList .sp-sec[data-stage="' + k.slice(6) + '"]');
-      if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showSec(k.slice(6));
+      var tabs = $('#spList .sp-stage-tabs');
+      if (tabs && tabs.scrollIntoView) tabs.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     if (k === 'outreach' && canEdit() && S.outreach) { goOutreachReady(); return; }
@@ -2690,10 +2701,9 @@
       stat(inn.length, inn.length === 1 ? 'sponsor committed' : 'sponsors committed', 'money count', 'signed') +
       stat(fmtMoney(committed), 'committed', 'money', 'committed') +
       stat(fmtMoney(paidAmt), 'paid (' + paid.length + ')', 'money', 'paidCash') +
-      (kind.length ? stat(fmtMoney(kindAmt), 'in kind (' + kind.length + ')', 'money', 'inKind') : '') +
-      STAGES.filter(function (g) { return !g.noTile; }).map(function (g) {
-        return stat(all.filter(function (s) { return stageOf(s) === g.k; }).length, g.t.toLowerCase(), '', 'stage:' + g.k);
-      }).join('');
+      (kind.length ? stat(fmtMoney(kindAmt), 'in kind (' + kind.length + ')', 'money', 'inKind') : '');
+    // The packet received / sent / said yes / contacted counts are gone from
+    // here: the section tabs below show them (Nate, Dec 16).
     $$('#spSummary [data-show]').forEach(function (b) { b.addEventListener('click', function () { showCount(b.dataset.show); }); });
     S.committed = committed;
     S.paidAmt = paidAmt;
@@ -2703,8 +2713,8 @@
     $('#spReportsSum').innerHTML = 'Numbers and reports <span class="hint">' + inn.length + ' sponsors · ' + fmtMoney(committed) + ' committed · ' + fmtMoney(paidAmt) + ' paid</span>';
     applyMode();
     renderQuick();
-    // The packet-waiting list under Follow-ups follows the sheet; redrawn only when it changes.
-    if (packetWaiting() !== S.pkLast) renderNudges();
+    // The packet-waiting list under Receipts & packets follows the sheet; redrawn only when it changes.
+    if (packetWaiting() !== S.pkLast) renderPkWait();
 
     // The default view is this season's sponsors; name it with the season.
     var yo = $('#spFilter option[value="signed"]');
@@ -2740,7 +2750,8 @@
     var items = all.filter(matches).sort(function (a, b) {
       return (b.amount - a.amount) || a.company.localeCompare(b.company);
     });
-    var shut = S.mode === 'teams' || S.search ? {} : secShut();
+    var curTab = S.mode === 'teams' || S.search ? '' : secTab(items), shut = {};
+    if (curTab) STAGES.forEach(function (g) { shut[g.k] = g.k !== curTab; });
     var card = function (s) {
       var logo = logoFor(s);
       // The next move, right on the card (Nate, Dec 1: "do everything from
@@ -2790,19 +2801,20 @@
         byStage[g.k] = items.filter(function (s) { return stageOf(s) === g.k; });
         if (g.k === 'contacted') byStage[g.k].sort(function (a, b) { return a.company.localeCompare(b.company); });
       });
-      // Jump chips: one per section with its count; a tap opens it and goes there.
-      html = '<li class="sp-jump" aria-label="Jump to a section">' + STAGES.map(function (g) {
-        return '<button type="button" class="sp-jump-chip" data-jump="' + g.k + '">' + esc(g.s) + ' <span class="sp-sec-n">' + byStage[g.k].length + '</span></button>';
-      }).join('') + '</li>' +
+      // Section tabs across the top, each with its count; one section shows at a time.
+      html = '<li class="sp-stage-tabs-li"><div class="sp-stage-tabs" role="tablist" aria-label="Sections">' + STAGES.map(function (g) {
+        var on = g.k === curTab, nDue = byStage[g.k].filter(function (s) { var r = remState(s); return r && r.k === 'due'; }).length;
+        return '<button type="button" class="sp-stage-tab" role="tab" id="spTab-' + g.k + '" aria-controls="spSec-' + g.k + '" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-tab="' + g.k + '">' +
+          esc(g.s) + ' <span class="sp-sec-n">' + byStage[g.k].length + '</span>' + (nDue ? '<span class="sp-sec-due">' + BELL + nDue + '</span>' : '') + '</button>';
+      }).join('') + '</div></li>' +
       STAGES.map(function (g) {
         var rows = byStage[g.k], isShut = !!shut[g.k];
         var due = [], rest = [], sent = [];
         rows.forEach(function (s) { var r = remState(s); (r && r.k === 'due' ? due : r && r.k === 'sent' ? sent : rest).push(s); });
         sent.sort(function (a, b) { return remState(a).day < remState(b).day ? 1 : remState(a).day > remState(b).day ? -1 : 0; });
-        return '<li class="sp-sec' + (isShut ? ' shut' : '') + '" data-stage="' + g.k + '" id="spSec-' + g.k + '">' +
-          '<h3><button type="button" class="sp-sec-btn" aria-expanded="' + (!isShut) + '" data-sec="' + g.k + '">' +
-            '<span class="sp-sec-chev" aria-hidden="true">▾</span>' + esc(g.t) + ' <span class="sp-sec-n">' + rows.length + '</span>' +
-            (due.length ? ' <span class="sp-sec-due">' + BELL + due.length + '</span>' : '') + '</button></h3>' +
+        return '<li class="sp-sec" data-stage="' + g.k + '" id="spSec-' + g.k + '" role="tabpanel" aria-labelledby="spTab-' + g.k + '"' + (isShut ? ' hidden' : '') + '>' +
+          '<h3>' + esc(g.t) + ' <span class="sp-sec-n">' + rows.length + '</span>' +
+            (due.length ? ' <span class="sp-sec-due">' + BELL + due.length + '</span>' : '') + '</h3>' +
           '<p class="hint">' + esc(rows.length ? g.h : 'Nobody here right now.') + '</p></li>' +
           due.concat(rest).map(card).join('') +
           (sent.length ? '<li class="sp-subsec" data-stage="' + g.k + '"' + (isShut ? ' hidden' : '') + '>Reminder sent <span class="sp-sec-n">' + sent.length + '</span>' +
@@ -2811,14 +2823,15 @@
     }
     $('#spList').innerHTML = html || '<p class="hint">' + (all.length ? 'No sponsors match that.' : 'The sheet has no sponsors on it yet.') + '</p>';
 
-    $$('#spList .sp-sec-btn').forEach(function (b) {
-      b.addEventListener('click', function () { showSec(b.dataset.sec, b.getAttribute('aria-expanded') !== 'true'); });
-    });
-    $$('#spList .sp-jump-chip').forEach(function (b) {
-      b.addEventListener('click', function () {
-        showSec(b.dataset.jump, true);
-        var sec = document.getElementById('spSec-' + b.dataset.jump);
-        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $$('#spList .sp-stage-tab').forEach(function (b, i, all) {
+      b.addEventListener('click', function () { showSec(b.dataset.tab); });
+      // Arrow keys move between the tabs, as tabs do.
+      b.addEventListener('keydown', function (e) {
+        var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        var nb = all[(i + d + all.length) % all.length];
+        showSec(nb.dataset.tab); nb.focus();
       });
     });
 
@@ -3209,6 +3222,10 @@
     $('#spaFill').addEventListener('click', fillFromForm);
     $('#spAddForm').addEventListener('reset', function () { setTimeout(addLevelPicked, 0); });
     $('#spPayForm').addEventListener('submit', findPayer);
+    // Folding Add sponsor or Record a payment shut puts it away again.
+    $$('#spAddBox, #spPayBox').forEach(function (d) {
+      d.addEventListener('toggle', function () { if (!d.open) d.classList.remove('sp-open'); });
+    });
     $('#spPayMatches').addEventListener('click', function (e) { var b = e.target.closest('button[data-pay]'); if (b) pickPayer(b); });
     $('#spEditBtn').addEventListener('click', startEdit);
     holdable($('#spSaveBtn'), askSave, saveEdit);
@@ -3239,8 +3256,8 @@
       showPayNudge(rowPreview(li), Number(li.dataset.row), li.querySelector('.rc-msg'));
     });
     $('#spFollowups').addEventListener('change', fuChange);
-    $('#spWelcome').addEventListener('click', function (e) { var b = e.target.closest('button[data-wl]'); if (b) welcomeAct(b); });
-    $('#spWelcome').addEventListener('change', function (e) {
+    if ($('#spWelcome')) $('#spWelcome').addEventListener('click', function (e) { var b = e.target.closest('button[data-wl]'); if (b) welcomeAct(b); });
+    if ($('#spWelcome')) $('#spWelcome').addEventListener('change', function (e) {
       var t = e.target; if (!t.matches('select[data-wl]')) return;
       S.wlLast = '';
       if (t.dataset.wl === 'sender') S.wlSender = t.value; else S.wlFilter = t.value;
@@ -3581,7 +3598,8 @@
     return {
       steps: ppYours(),
       first: S.outreach ? S.outreach.items.filter(orReady).length : 0,
-      follow: payRemItems().length + (S.fu ? S.fu.items.filter(fuReady).length : 0)
+      follow: payRemItems().length + (S.fu ? S.fu.items.filter(fuReady).length : 0) +
+        (S.nudges && S.nudges.current && S.nudges.started ? S.nudges.items.filter(function (i) { return i.status === 'ready'; }).length : 0)
     };
   }
   function orSub() {
@@ -4086,7 +4104,6 @@
     side({ action: 'welcomeList' }, function (res) {
       if (!res || !res.ok || !canEdit()) return;
       S.welcome = res;
-      renderWelcome();
       render();
     }).catch(function () { /* the box stays hidden */ });
   }
@@ -4106,6 +4123,7 @@
   }
   function renderWelcome() {
     var box = $('#spWelcome'), esc = A().esc, W = S.welcome;
+    if (!box) return;
     if (!box) return;
     if (!W || !canEdit()) { box.classList.add('hidden'); syncSpTabs(); return; }
     box.classList.remove('hidden');
@@ -4273,15 +4291,29 @@
     var b = document.querySelector('.tab-btn[data-view="sponsors"][data-sp="' + (TAB_OF[sub] || sub) + '"]');
     if (b) b.click(); else if (window.Sponsors) window.Sponsors.show(sub);
   }
+  // Add sponsor and Record a payment open right under the quick buttons on the
+  // Sponsors tab (Nate, Dec 16: no More tab).
+  function openJobBox(k) {
+    goList();
+    var box = $(k === 'add' ? '#spAddBox' : '#spPayBox'), other = $(k === 'add' ? '#spPayBox' : '#spAddBox');
+    if (!box) return;
+    if (other) other.classList.remove('sp-open');
+    box.classList.add('sp-open');
+    box.open = true;
+    setTimeout(function () {
+      if (box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      var f = $(k === 'add' ? '#spa_company' : '#spp_name'); if (f) f.focus();
+    }, 50);
+  }
   function closeQuick() {
     S.quick = ''; S.quickRow = 0; S.quickQ = '';
+    $$('#spAddBox, #spPayBox').forEach(function (b) { b.classList.remove('sp-open'); });
     var pn = $('#spQuickPanel'); pn.classList.add('hidden'); pn.innerHTML = '';
     $$('#spQuick .sp-q').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
   }
   function quickTap(k) {
-    if (k === 'add') { closeQuick(); goSub('add'); setTimeout(function () { var f = $('#spa_company'); if (f) f.focus(); }, 50); return; }
+    if (k === 'add') { var was = $('#spAddBox').classList.contains('sp-open'); closeQuick(); if (!was) openJobBox('add'); return; }
     if (k === 'receipts') { closeQuick(); goSub('receipts'); return; }
-    if (k === 'welcome') { closeQuick(); S.wlFilter = 'needs'; goSub('welcome'); renderWelcome(); return; }
     if (k === 'outreach') { closeQuick(); goOutreachReady(); return; }
     if (S.quick === k) { closeQuick(); return; }
     S.quick = k; S.quickRow = 0; S.quickQ = '';
@@ -4344,7 +4376,7 @@
     var msg = pn.querySelector('.sp-q-msg');
     if (act === 'close') { closeQuick(); return; }
     if (act === 'back') { S.quickRow = 0; pn.innerHTML = ''; drawQuick(true); return; }
-    if (act === 'pay') { closeQuick(); goSub('pay'); return; }
+    if (act === 'pay') { closeQuick(); openJobBox('pay'); return; }
     if (act === 'pick') { S.quickRow = Number(li.dataset.row); pn.innerHTML = ''; drawQuick(true); return; }
     if (act === 'paid') {
       var s = sponsors().find(function (x) { return x.row === Number(li.dataset.row); });
@@ -4389,15 +4421,18 @@
   // Receipts, Follow-ups, Add sponsor and Record payment sit in the top bar
   // next to Sponsors. Each shows only its own box, opened; Sponsors shows the
   // list without them. A tab shows only when its box can be used.
-  var SP_BOX = { receipts: '#spReceipts', followups: '#spNudges', ortabs: '#spOrTabs', pipe: '#spPipe', payrem: '#spPayRem', fu: '#spFollowups', outreach: '#spOutreach', welcome: '#spWelcome', add: '#spAddBox', pay: '#spPayBox', callouts: '#spCallouts' };
+  var SP_BOX = { receipts: '#spReceipts', pkwait: '#spPkWait', followups: '#spNudges', ortabs: '#spOrTabs', pipe: '#spPipe', payrem: '#spPayRem', fu: '#spFollowups', outreach: '#spOutreach', callouts: '#spCallouts' };
   // The tabs and the jobs on each (Nate, Nov 22: far fewer tabs). Teams is
   // the sponsor list again, opening each one on where it goes.
-  var SP_TAB = { receipts: ['receipts'], outreach: ['ortabs', 'pipe', 'outreach', 'payrem', 'fu'], more: ['followups', 'welcome', 'add', 'pay'], teams: [], callouts: ['callouts'] };
+  // No More tab (Nate, Dec 16): its follow-up rounds went to Outreach >
+  // Follow-ups, the packet-waiting list to Receipts & packets, and Add sponsor
+  // and Record a payment open on the Sponsors tab from the quick buttons.
+  var SP_TAB = { receipts: ['receipts', 'pkwait'], outreach: ['ortabs', 'pipe', 'outreach', 'payrem', 'fu', 'followups'], teams: [], callouts: ['callouts'] };
   // Outreach has tabs of its own (Nate, Nov 30): Steps, every sponsor's step
   // and next move; First emails; and Follow-ups, which holds payment
   // reminders and the no-reply follow-ups.
-  var OR_SUB = { steps: ['pipe'], first: ['outreach'], follow: ['payrem', 'fu'] };
-  var TAB_OF = { followups: 'more', welcome: 'more', add: 'more', pay: 'more' };
+  var OR_SUB = { steps: ['pipe'], first: ['outreach'], follow: ['payrem', 'fu', 'followups'] };
+  var TAB_OF = { followups: 'outreach', pkwait: 'receipts' };
   function applyMode() {
     var view = $('#view-sponsors'), tab = SP_TAB[S.mode] ? S.mode : '', jobs = SP_TAB[tab] || [];
     if (!view) return;
@@ -4425,8 +4460,6 @@
       var st = stepsOf(sponsorAt(i.row), i); return !st.receipt.done || !st.packet.done;
     }).length : 0;
     var oc = orCounts(); c.outreach = oc.steps + oc.first + oc.follow;
-    var nd = S.nudges && S.nudges.current && S.nudges.started ? S.nudges.items.filter(function (i) { return i.status === 'ready'; }).length : 0;
-    c.more = nd + (S.welcome ? S.welcome.items.filter(function (i) { return !i.had; }).length : 0);
     c.callouts = S.book ? coNeedCount() : 0;
     c.banners = S.toOrder || 0;
     return c;
@@ -4449,7 +4482,7 @@
       b.classList.toggle('hidden', !can);
     });
     var c = tabCounts();
-    var what = { receipts: 'to send', outreach: 'ready for outreach', more: 'waiting', callouts: 'need a day' };
+    var what = { receipts: 'to send', outreach: 'ready for outreach', callouts: 'need a day' };
     Object.keys(what).forEach(function (k) {
       var b = document.querySelector('.tab-btn[data-sp="' + k + '"]');
       if (b) tabBadge(b, c[k] || 0, what[k]);
