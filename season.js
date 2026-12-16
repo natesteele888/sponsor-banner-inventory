@@ -193,6 +193,29 @@
     $$('#seasonOrder .sb-panel').forEach(function (p) { p.hidden = p.dataset.sb !== k; });
   }
 
+
+  // The league's own banners for the year (Nate, Dec 16: its own section, not
+  // in the middle of the sponsors). Planning only: nothing is ordered here.
+  function renderLeague() {
+    var box = $('#leagueBanners');
+    if (!box) return;
+    var esc = A().esc;
+    var sec = function (title, n, extra, body) {
+      return '<section class="sb-sec"><h3>' + title + ' <span class="sp-sec-n">' + n + '</span>' + (extra ? ' <span class="sb-extra">' + extra + '</span>' : '') + '</h3>' + body + '</section>';
+    };
+    box.innerHTML =
+      '<p class="sb-orderby"><b>Order by ' + esc(ORDER_PLAN.byText) + '</b>, the same date as sponsor banners, to have them up for ' + esc(ORDER_PLAN.event) + '.</p>' +
+      sec('2027 league banners', LEAGUE_BANNERS.anniversary.fields.length + LEAGUE_BANNERS.divisions.length, 'reused every year, planning only',
+        '<p class="hint">Not sponsor banners. Nothing here is ordered.</p>' +
+        '<div class="sb-anniv">' + anniversaryArt() + '<div><b>' + esc(LEAGUE_BANNERS.anniversary.title) + '</b> <span class="badge muted">Idea</span>' +
+          '<p class="hint">' + esc(LEAGUE_BANNERS.anniversary.note) + '</p><ul class="sb-list">' + LEAGUE_BANNERS.anniversary.fields.map(function (f) {
+            return '<li class="sb-row"><span class="sb-name">' + esc(f) + '</span><span class="badge muted">Planned</span></li>';
+          }).join('') + '</ul></div></div>' +
+        '<h4 class="sb-sub">Division banners</h4><ul class="sb-list">' + LEAGUE_BANNERS.divisions.map(function (d) {
+          return '<li class="sb-row"><span class="sb-name">' + esc(d) + '</span><span class="badge muted">Idea</span></li>';
+        }).join('') + '</ul>');
+  }
+
   function renderOrder() {
     var box = $('#seasonOrder');
     if (!box) return;
@@ -249,15 +272,6 @@
           var w = waitBadge(r);
           return '<li class="sb-row">' + name(r) + '<span class="badge ' + w[1] + '">' + esc(w[0]) + '</span></li>';
         }).join('') + '</ul>' : '<p class="hint">Nobody. Every banner is decided.</p>') +
-      sec('League banners', LEAGUE_BANNERS.anniversary.fields.length + LEAGUE_BANNERS.divisions.length, 'reused every year, planning only',
-        '<p class="hint">Not sponsor banners, and nothing here is ordered. Same order-by date.</p>' +
-        '<div class="sb-anniv">' + anniversaryArt() + '<div><b>' + esc(LEAGUE_BANNERS.anniversary.title) + '</b> <span class="badge muted">Idea</span>' +
-          '<p class="hint">' + esc(LEAGUE_BANNERS.anniversary.note) + '</p><ul class="sb-list">' + LEAGUE_BANNERS.anniversary.fields.map(function (f) {
-            return '<li class="sb-row"><span class="sb-name">' + esc(f) + '</span><span class="badge muted">Planned</span></li>';
-          }).join('') + '</ul></div></div>' +
-        '<h4 class="sb-sub">Division banners</h4><ul class="sb-list">' + LEAGUE_BANNERS.divisions.map(function (d) {
-          return '<li class="sb-row"><span class="sb-name">' + esc(d) + '</span><span class="badge muted">Idea</span></li>';
-        }).join('') + '</ul>') +
       (o.each ? '<p class="hint">About ' + money(o.each) + ' a banner' + (o.vendor ? ' at ' + esc(o.vendor) : '') + ', paid ones only. Pricing only: nothing is ordered from here.</p>' : '');
     $$('#seasonOrder .so-item').forEach(function (b) { b.addEventListener('click', function () { open(b.dataset.key); }); });
     $$('#seasonOrder .sp-stage-tab').forEach(function (b, i, all) {
@@ -537,6 +551,7 @@
 
   window.Season = {
     show: function () { if (!S.loaded) load(); else render(); },
+    showLeague: renderLeague,
     // For the Sponsors tab's to-do line: how many banners there are to order.
     counts: function () {
       var c = function () { return { order: count(toBuy) }; };

@@ -563,7 +563,7 @@
   // sponsor, Record payment), or nothing for the sponsor list.
   // 2027 banners, Banner stock and Fields sit under the one Banners tab, with
   // a three-button switch on top. The tab opens the last one looked at.
-  var BANNER_VIEWS = ['season', 'list', 'fields'];
+  var BANNER_VIEWS = ['season', 'list', 'fields', 'league'];
   var lastBanner = 'season';
   function showView(name, sub) {
     sub = name === 'sponsors' ? String(sub || '') : '';
@@ -585,6 +585,7 @@
     }
     if (name === 'fields' && window.Fields) window.Fields.show();
     if (name === 'season' && window.Season) window.Season.show();
+    if (name === 'league' && window.Season) window.Season.showLeague();
     if (name === 'sponsors' && window.Sponsors) window.Sponsors.show(sub);
   }
 
@@ -640,7 +641,7 @@
     // A home-screen shortcut (manifest.json) opens a tab by its #name.
     var start = String(location.hash || '').slice(1);
     if (start === 'banners') start = 'season';
-    showView(['sponsors', 'season', 'list', 'fields'].indexOf(start) >= 0 ? start : 'sponsors');
+    showView(['sponsors', 'season', 'list', 'fields', 'league'].indexOf(start) >= 0 ? start : 'sponsors');
     wireSignIn();
   }
 
