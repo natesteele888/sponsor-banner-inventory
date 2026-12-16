@@ -2713,6 +2713,7 @@
     $('#spReportsSum').innerHTML = 'Numbers and reports <span class="hint">' + inn.length + ' sponsors · ' + fmtMoney(committed) + ' committed · ' + fmtMoney(paidAmt) + ' paid</span>';
     applyMode();
     renderQuick();
+    renderMine();
     // The packet-waiting list under Receipts & packets follows the sheet; redrawn only when it changes.
     if (packetWaiting() !== S.pkLast) renderPkWait();
 
@@ -3217,6 +3218,8 @@
       var a = e.target.closest('[data-qa]'); if (a) quickAct(a);
     });
     keepReportsState();
+    $('#spMine').addEventListener('click', mineAct);
+    $('#spMine').addEventListener('change', mineChange);
     $('#spAddForm').addEventListener('submit', addContact);
     $('#spa_tier').addEventListener('change', addLevelPicked);
     $('#spaFill').addEventListener('click', fillFromForm);
@@ -4417,17 +4420,157 @@
     d.addEventListener('toggle', function () { try { localStorage.setItem('lybsSpReportsOpen', d.open ? '1' : '0'); } catch (e) { } });
   }
 
+  // ---------- My sponsors: a desk view for one board member ----------
+  // Nate, Dec 16: Matt should work his sponsors in the app on his computer,
+  // not the sheet: see just his, tap Follow up, write the email, and send it
+  // from his own email. The app never sends: "Open in Gmail" opens a draft in
+  // the Gmail account picked as From, and "I sent it" only records the day and
+  // a line in Notes. Opens straight to it at lybs-sponsors.web.app/?mine.
+  var FROM_KEY = 'lybsMineFroms';
+  function myEmail() {
+    try { var u = firebase.auth().currentUser; return u && u.email ? String(u.email).toLowerCase() : ''; } catch (e) { return ''; }
+  }
+  function mineFroms() {
+    var list = [];
+    try { list = JSON.parse(localStorage.getItem(FROM_KEY) || '[]'); } catch (e) { }
+    var me = myEmail();
+    return [me].concat(Array.isArray(list) ? list : []).filter(function (x, i, a) { return x && /@/.test(x) && a.indexOf(x) === i; });
+  }
+  function addFrom(addr) {
+    addr = String(addr || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) return false;
+    var list = mineFroms().filter(function (x) { return x !== myEmail(); });
+    if (list.indexOf(addr) < 0) list.push(addr);
+    try { localStorage.setItem(FROM_KEY, JSON.stringify(list)); } catch (e) { }
+    return true;
+  }
+  function mineDnc(s) {
+    var it = S.outreach && S.outreach.items ? S.outreach.items.filter(function (i) { return Number(i.row) === Number(s.row); })[0] : null;
+    return !!(it && it.dnc) || /^do not contact/i.test(String(s.notes || '').trim());
+  }
+  function mineGone(s) { return /^not sponsoring/i.test(String(s.status || '')) || mineDnc(s); }
+  function mineList() { return S.book && S.me ? sponsors().filter(isMine) : []; }
+  function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+  function mineDraft(s) {
+    var hi = firstName(s.contact);
+    var said = saidYes(s) || isIn(s);
+    var body = (hi ? 'Hi ' + hi + ',' : 'Hi,') + '\n\n' +
+      (said
+        ? 'Thanks again for signing on to sponsor Lunenburg Youth Baseball & Softball for 2027. I wanted to check in and see if you had any questions about getting it wrapped up.'
+        : 'I wanted to follow up on sponsoring Lunenburg Youth Baseball & Softball for the 2027 season. We would love to have you with us again, and I am happy to answer any questions.') +
+      (said ? '' : '\n\nYou can pick a level and sign up here: https://lybs-sponsors.web.app/sponsor.html?join') +
+      '\n\nThanks!\n' + (firstName(S.me) || '');
+    return { to: String(s.email || '').split(/[,;\s]+/).filter(function (x) { return /@/.test(x); })[0] || '', subject: 'LYBS 2027 sponsorship', body: body };
+  }
+  function gmailCompose(from, d) {
+    var q = function (v) { return encodeURIComponent(v); };
+    return 'https://mail.google.com/mail/?authuser=' + q(from) + '&view=cm&fs=1&tf=1&to=' + q(d.to) + '&su=' + q(d.subject) + '&body=' + q(d.body);
+  }
+  function renderMine() {
+    var box = $('#spMine'); if (!box) return;
+    var show = !!(S.book && S.me && canEdit());
+    box.classList.toggle('hidden', !show);
+    if (!show) { box.innerHTML = ''; return; }
+    if (box.contains(document.activeElement) && box.querySelector('.mine-compose')) return;  // don't redraw under someone typing
+    var esc = A().esc, all = mineList();
+    var work = all.filter(function (s) { return !isIn(s) && !isPrize(s) && !mineGone(s); }).sort(function (a, b) {
+      return (a.lastFollow || '0') < (b.lastFollow || '0') ? -1 : (a.lastFollow || '0') > (b.lastFollow || '0') ? 1 : a.company.localeCompare(b.company);
+    });
+    var unpaid = all.filter(function (s) { return isIn(s) && !s.paid; });
+    var paid = all.filter(function (s) { return isIn(s) && s.paid; });
+    var gone = all.filter(function (s) { return !isIn(s) && mineGone(s); });
+    var row = function (s, can) {
+      var st = isIn(s) ? (s.paid ? 'Paid' : 'Said yes, not paid') : (s.status || 'Not contacted');
+      var last = s.lastFollow ? fmtDay(s.lastFollow) + ' (' + daysSince(s.lastFollow) + 'd ago)' : 'None yet';
+      var em = mineDraft(s).to;
+      return '<li class="mine-row" data-row="' + s.row + '">' +
+        '<div class="mine-co"><b>' + esc(s.company) + '</b><span class="hint">' + esc([s.contact, s.email || 'No email on the sheet'].filter(Boolean).join(' · ')) + '</span></div>' +
+        '<div class="mine-st">' + esc(st) + '</div>' +
+        '<div class="mine-last"><span class="mine-lbl">Last follow-up </span>' + esc(last) + '</div>' +
+        '<div class="mine-act">' + (!can ? '' : em ? '<button class="btn small primary" type="button" data-mine="open">Follow up</button>' : '<span class="hint">Add an email first</span>') + '</div>' +
+        '<div class="mine-pane"></div></li>';
+    };
+    var hold = todayDay() < '2027-01-01'
+      ? '<p class="mine-hold">Nate’s call: no sponsor follow-ups until after New Year’s.</p>' : '';
+    box.innerHTML = '<h2 class="rc-h">My sponsors: ' + esc(S.me) + ' <span class="sp-sec-n">' + all.length + '</span></h2>' + hold +
+      '<h3 class="mine-h">To follow up <span class="sp-sec-n">' + (work.length + unpaid.length) + '</span></h3>' +
+      (work.length + unpaid.length ? '<ul class="mine-list">' + unpaid.concat(work).map(function (s) { return row(s, true); }).join('') + '</ul>'
+        : '<p class="hint">Nobody to follow up with right now.</p>') +
+      (paid.length ? '<details class="rc-more"><summary>Paid (' + paid.length + ')</summary><ul class="mine-list">' + paid.map(function (s) { return row(s, true); }).join('') + '</ul></details>' : '') +
+      (gone.length ? '<details class="rc-more"><summary>Not sponsoring or do not contact (' + gone.length + ')</summary><ul class="mine-list">' + gone.map(function (s) { return row(s, false); }).join('') + '</ul></details>' : '');
+    if (!S.mineEntry) {
+      S.mineEntry = true;
+      if (/[?&]mine\b/.test(location.search) && S.mode !== 'mine') goSub('mine');
+    }
+  }
+  function mineCompose(li) {
+    var s = sponsorAt(Number(li.dataset.row)); if (!s) return;
+    $$('#spMine .mine-pane').forEach(function (p) { if (p !== li.querySelector('.mine-pane')) p.innerHTML = ''; });
+    var esc = A().esc, d = mineDraft(s), froms = mineFroms(), pane = li.querySelector('.mine-pane');
+    pane.innerHTML = '<div class="mine-compose field-grid">' +
+      '<label>From <select data-mine-f="from">' + froms.map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') +
+        '<option value="__add">Another Gmail on this computer…</option></select></label>' +
+      '<label class="mine-add hidden">That Gmail address <input type="email" data-mine-f="add" maxlength="120" placeholder="name@gmail.com"></label>' +
+      '<label>To <input type="email" data-mine-f="to" maxlength="200" value="' + esc(d.to) + '"></label>' +
+      '<label class="full">Subject <input type="text" data-mine-f="subject" maxlength="150" value="' + esc(d.subject) + '"></label>' +
+      '<label class="full">Email <textarea data-mine-f="body" rows="9" maxlength="4000">' + esc(d.body) + '</textarea></label>' +
+      '<p class="hint full">Open in Gmail makes a draft in the From account, so it goes out from you when you hit Send there. The league addresses like president@ can’t be picked from a personal Gmail.</p>' +
+      '<div class="sheet-acts full"><button class="btn primary" type="button" data-mine="gmail">Open in Gmail</button>' +
+        '<button class="btn" type="button" data-mine="copy">Copy email</button>' +
+        '<button class="btn" type="button" data-mine="log">I sent it: log it</button>' +
+        '<button class="btn" type="button" data-mine="close">Close</button></div>' +
+      '<p class="rc-msg full" role="status"></p></div>';
+    var f = pane.querySelector('[data-mine-f="body"]'); if (f) f.focus();
+  }
+  function mineAct(e) {
+    var b = e.target.closest('button[data-mine]'); if (!b) return;
+    var li = b.closest('.mine-row'); if (!li) return;
+    var act = b.dataset.mine, pane = li.querySelector('.mine-pane'), msg = pane.querySelector('.rc-msg');
+    var val = function (k) { var el = pane.querySelector('[data-mine-f="' + k + '"]'); return el ? el.value.trim() : ''; };
+    if (act === 'open') { mineCompose(li); return; }
+    if (act === 'close') { pane.innerHTML = ''; return; }
+    var s = sponsorAt(Number(li.dataset.row)); if (!s) return;
+    var from = val('from') === '__add' ? val('add').toLowerCase() : val('from');
+    if (act === 'gmail') {
+      if (val('from') === '__add' && !addFrom(from)) { msg.textContent = 'Type the Gmail address to send from.'; return; }
+      if (!/@/.test(val('to'))) { msg.textContent = 'Add who it goes to.'; return; }
+      window.open(gmailCompose(from, { to: val('to'), subject: val('subject'), body: pane.querySelector('[data-mine-f="body"]').value }), '_blank', 'noopener');
+      msg.textContent = 'Gmail opened with your draft. After you send it there, tap “I sent it: log it”.';
+      return;
+    }
+    if (act === 'copy') {
+      var text = pane.querySelector('[data-mine-f="body"]').value;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { msg.textContent = 'Copied.'; }, function () { msg.textContent = 'Could not copy. Select the text and copy it.'; });
+      return;
+    }
+    if (act === 'log') {
+      b.disabled = true; msg.textContent = 'Logging it…';
+      var what = 'Follow-up email' + (from ? ' from ' + from : '') + (val('subject') ? ': ' + val('subject') : '');
+      A().apiPost({ action: 'sponsorFollowupLog', row: s.row, company: s.company, text: what }).then(function (res) {
+        b.disabled = false;
+        if (!res || !res.ok) { msg.textContent = (res && res.error) || 'That did not save.'; return; }
+        msg.textContent = '✓ ' + (res.message || 'Logged.');
+        setTimeout(function () { load(true); }, 1200);
+      }).catch(function () { b.disabled = false; msg.textContent = 'Could not reach the backend. Nothing was logged. Try again.'; });
+    }
+  }
+  function mineChange(e) {
+    var t = e.target; if (!t.matches || !t.matches('select[data-mine-f="from"]')) return;
+    var add = t.closest('.mine-compose').querySelector('.mine-add');
+    if (add) add.classList.toggle('hidden', t.value !== '__add');
+  }
+
   // ---------- the Sponsors tab's own tabs ----------
   // Receipts, Follow-ups, Add sponsor and Record payment sit in the top bar
   // next to Sponsors. Each shows only its own box, opened; Sponsors shows the
   // list without them. A tab shows only when its box can be used.
-  var SP_BOX = { receipts: '#spReceipts', pkwait: '#spPkWait', followups: '#spNudges', ortabs: '#spOrTabs', pipe: '#spPipe', payrem: '#spPayRem', fu: '#spFollowups', outreach: '#spOutreach', callouts: '#spCallouts' };
+  var SP_BOX = { mine: '#spMine', receipts: '#spReceipts', pkwait: '#spPkWait', followups: '#spNudges', ortabs: '#spOrTabs', pipe: '#spPipe', payrem: '#spPayRem', fu: '#spFollowups', outreach: '#spOutreach', callouts: '#spCallouts' };
   // The tabs and the jobs on each (Nate, Nov 22: far fewer tabs). Teams is
   // the sponsor list again, opening each one on where it goes.
   // No More tab (Nate, Dec 16): its follow-up rounds went to Outreach >
   // Follow-ups, the packet-waiting list to Receipts & packets, and Add sponsor
   // and Record a payment open on the Sponsors tab from the quick buttons.
-  var SP_TAB = { receipts: ['receipts', 'pkwait'], outreach: ['ortabs', 'pipe', 'outreach', 'payrem', 'fu', 'followups'], teams: [], callouts: ['callouts'] };
+  var SP_TAB = { mine: ['mine'], receipts: ['receipts', 'pkwait'], outreach: ['ortabs', 'pipe', 'outreach', 'payrem', 'fu', 'followups'], teams: [], callouts: ['callouts'] };
   // Outreach has tabs of its own (Nate, Nov 30): Steps, every sponsor's step
   // and next move; First emails; and Follow-ups, which holds payment
   // reminders and the no-reply follow-ups.

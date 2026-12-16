@@ -716,7 +716,7 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
    and each job's tab shows only its own box. */
 #view-sponsors:not(.sp-sub) > #spReceipts, #view-sponsors:not(.sp-sub) > #spNudges, #view-sponsors:not(.sp-sub) > #spPkWait,
 #view-sponsors:not(.sp-sub) > #spAddBox:not(.sp-open), #view-sponsors:not(.sp-sub) > #spPayBox:not(.sp-open),
-#view-sponsors:not(.sp-sub) > #spOutreach,
+#view-sponsors:not(.sp-sub) > #spOutreach, #view-sponsors:not(.sp-sub) > #spMine,
 #view-sponsors:not(.sp-sub) > #spFollowups, #view-sponsors:not(.sp-sub) > #spPayRem, #view-sponsors:not(.sp-sub) > #spOrTabs, #view-sponsors:not(.sp-sub) > #spPipe, #view-sponsors:not(.sp-sub) > #spCallouts { display: none !important; }
 #view-sponsors.sp-sub > :not(.sp-on):not(#spStatus):not(#spModeEmpty) { display: none !important; }
 /* Eight tabs: on a phone the bar scrolls sideways instead of squeezing them. */
@@ -1147,3 +1147,23 @@ button.st-chip.sp-fb { cursor: pointer; font-family: inherit; }
 .sb-chip { min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
 .sb-name { all: unset; cursor: pointer; }
 .sb-name:focus-visible, .sb-chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+
+/* My sponsors (Nate, Dec 16): a desk view for one board member. A table on a
+   computer, stacked on a phone. */
+.mine-hold { margin: 4px 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--blue-bg); color: var(--ink); font-weight: 600; font-size: 14px; }
+.mine-h { margin: 14px 0 6px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.mine-list { list-style: none; margin: 0; padding: 0; }
+.mine-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 2px; border-top: 1px solid var(--line); align-items: center; }
+.mine-co b { display: block; }
+.mine-co .hint { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.mine-st, .mine-last { font-size: 13px; color: var(--ink2); }
+.mine-act { grid-row: 1; grid-column: 2; }
+.mine-pane { grid-column: 1 / -1; }
+.mine-pane:empty { display: none; }
+.mine-compose { margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.mine-compose textarea { width: 100%; font: inherit; }
+@media (min-width: 900px) {
+  .mine-row { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr) auto; }
+  .mine-act { grid-row: auto; grid-column: auto; }
+  .mine-lbl { display: none; }
+}

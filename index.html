@@ -54,6 +54,7 @@
     <button class="tab-btn sp-tab hidden" data-view="sponsors" data-sp="outreach">Outreach</button>
     <button class="tab-btn sp-tab hidden" data-view="sponsors" data-sp="teams">Teams</button>
     <button class="tab-btn sp-tab hidden" data-view="sponsors" data-sp="callouts">Callouts</button>
+    <button class="tab-btn sp-tab hidden" data-view="sponsors" data-sp="mine">My sponsors</button>
     <!-- 2027 banners, Banner stock and Fields live under one tab (app.js BANNER_VIEWS). -->
     <button class="tab-btn" data-view="season" data-group="banners">Banners</button>
   </nav>
@@ -135,6 +136,8 @@
     </details>
     <!-- Paid rows with an email: a receipt to send with one tap (sponsors.js, Receipts.gs). -->
     <section id="spReceipts" class="rcpt hidden" aria-live="polite"></section>
+    <!-- One board member's own sponsors, with Follow up from their own Gmail (sponsors.js renderMine). -->
+    <section id="spMine" class="rcpt mine hidden" aria-live="polite"></section>
     <!-- Paid, waiting on their info packet: under Receipts & packets (sponsors.js renderPkWait). -->
     <section id="spPkWait" class="rcpt hidden" aria-live="polite"></section>
     <!-- Outreach's own tabs: Steps, First emails, Follow-ups (sponsors.js). -->
