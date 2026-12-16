@@ -1165,5 +1165,4 @@ button.st-chip.sp-fb { cursor: pointer; font-family: inherit; }
 @media (min-width: 900px) {
   .mine-row { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr) auto; }
   .mine-act { grid-row: auto; grid-column: auto; }
-  .mine-lbl { display: none; }
 }
