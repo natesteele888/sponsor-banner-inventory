@@ -923,6 +923,9 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 .sp-sec[hidden], .sp-subsec[hidden] { display: none; }
 #spList .season-card[hidden] { display: none; }
 #view-sponsors:not(.sp-teams) .sp-show { display: none; }
+#view-sponsors:not(.sp-teams) #spTeamsSum { display: none; }
+#spTeamsSum { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 4px 0 12px; }
+#spTeamsSum .hint { grid-column: 1 / -1; margin: 0; }
 :root[data-theme="dark"] .gb-here { color: #8CA4FF; } :root[data-theme="dark"] .gb-here::after { background: #8CA4FF; } :root[data-theme="dark"] .gb-fill.paid, :root[data-theme="dark"] .gb-key i.paid { background: #3FB57B; }
 
 /* Outreach's own tabs: First emails / Follow-ups (Nate, Nov 30). */

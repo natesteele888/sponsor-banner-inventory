@@ -167,7 +167,7 @@
       if (r.design === 'Check with sponsor') return ['Check with sponsor', 'warn'];
       return ['Waiting on their packet', 'muted'];
     };
-    var name = function (r) { return '<button type="button" class="so-item sb-name" data-key="' + esc(r.key) + '"><b>' + esc(r.company) + '</b>' + (isExtra(r) ? ' <span class="hint">(second banner)</span>' : '') + '</button>'; };
+    var name = function (r) { return '<button type="button" class="so-item sb-name" data-key="' + esc(r.key) + '"><b>' + esc(r.company) + '</b>' + (isExtra(r) && !/second banner/i.test(r.company) ? ' <span class="hint">(second banner)</span>' : '') + '</button>'; };
     var sec = function (title, n, extra, body) {
       return '<section class="sb-sec"><h3>' + title + ' <span class="sp-sec-n">' + n + '</span>' + (extra ? ' <span class="sb-extra">' + extra + '</span>' : '') + '</h3>' + body + '</section>';
     };

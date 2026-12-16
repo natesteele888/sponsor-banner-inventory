@@ -217,6 +217,11 @@
   // column, the notes say "paid in kind"): counted on its own, never as cash.
   var IN_KIND = /\bin.?kind\b/i, PAID_IN_KIND = /\bpaid in.?kind\b/i;
 
+  // The sponsor packet's levels: All-Star, MVP and Championship put the
+  // business on a team jersey; Gameday doesn't (SponsorPage.gs LEVELS).
+  var JERSEY_LEVEL = /all.?star|mvp|championship/i;
+  function onJersey(s) { return isIn(s) && JERSEY_LEVEL.test(String(s.tier || '')); }
+
   var FILTER_MORE = {};   // value: label, for views off the short Show list
   var FILTERS = {
     all: function () { return true; },
@@ -232,6 +237,10 @@
     mine: function (s) { return isMine(s); },
     needsOwner: function (s) { return needsOwner(s); },
     noTeam: function (s) { return isIn(s) && !s.team; },
+    // Teams: the levels whose name goes on a team jersey, and those with a team so far.
+    jersey: function (s) { return onJersey(s); },
+    jerseyTeam: function (s) { return onJersey(s) && !!s.team; },
+    jerseyNoTeam: function (s) { return onJersey(s) && !s.team; },
     needsReceipt: function (s) { var r = receiptState(s); return r === 'ready' || r === 'noEmail'; },
     // Behind the money counts: dollars only, and in kind on its own.
     committed: function (s) { return isIn(s) && !s.inKind; },
@@ -2670,7 +2679,7 @@
     if (!FILTERS[k]) return;
     S.filter = k; S.owner = ''; S.area = ''; S.search = '';
     var sb = $('#spSearch'); if (sb) sb.value = '';
-    if (S.mode) goList(); else render();
+    if (S.mode && S.mode !== 'teams') goList(); else render();
     var list = $('#spList'); if (list && list.scrollIntoView) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function goList() {
@@ -2702,6 +2711,14 @@
       stat(fmtMoney(committed), 'committed', 'money', 'committed') +
       stat(fmtMoney(paidAmt), 'paid (' + paid.length + ')', 'money', 'paidCash') +
       (kind.length ? stat(fmtMoney(kindAmt), 'in kind (' + kind.length + ')', 'money', 'inKind') : '');
+    // Teams: how many go on jerseys and how many have a team so far (Nate, Dec 16).
+    var jer = inn.filter(onJersey), jerTeam = jer.filter(function (s) { return !!s.team; });
+    $('#spTeamsSum').innerHTML =
+      stat(jer.length, 'going on jerseys', 'money count', 'jersey') +
+      stat(jerTeam.length, 'assigned to a team', 'money count', 'jerseyTeam') +
+      '<p class="hint">All-Star, MVP and Championship go on jerseys' +
+      (jer.length > jerTeam.length ? ' · <button type="button" class="linkish" data-show="jerseyNoTeam">' + (jer.length - jerTeam.length) + ' still need a team</button>' : '') + '</p>';
+    $$('#spTeamsSum [data-show]').forEach(function (b) { b.addEventListener('click', function () { showCount(b.dataset.show); }); });
     // The packet received / sent / said yes / contacted counts are gone from
     // here: the section tabs below show them (Nate, Dec 16).
     $$('#spSummary [data-show]').forEach(function (b) { b.addEventListener('click', function () { showCount(b.dataset.show); }); });
