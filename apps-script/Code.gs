@@ -205,6 +205,7 @@ function route_(action, data) {
     if (action === 'sponsorAdd') return sponsorAdd(data);
     if (action === 'sponsorEdit') return sponsorEdit(data);
     if (action === 'sponsorNote') return sponsorNote(data);
+    if (action === 'sponsorFollowupLog') return sponsorFollowupLog(data);
     if (action === 'outreachList') return outreachList(data);
     if (action === 'outreachPreview') return outreachPreview(data);
     if (action === 'outreachSend') return outreachSend(data);

@@ -134,6 +134,20 @@ function boxSave_(ss, company, kind, text, name) {
   }
 }
 
+// From the app's My sponsors tab (Nate, Dec 16): a board member wrote a
+// follow-up in their own email and taps "I sent it". This only records it:
+// a "Follow-up:" line on top of Notes and the day in Last follow-up, the same
+// as typing in the follow-up box on the 2027 sponsors tab. Nothing is sent.
+function sponsorFollowupLog(data) {
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can log a follow-up.');
+  if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  var company = String(data && data.company || '').trim();
+  var text = String(data && data.text || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Follow-up email';
+  if (!company) return fail('Pick a sponsor first.');
+  var err = boxSave_(sponsorSpreadsheet_(), company, 'follow', text, sponsorMe_() || '');
+  return err ? fail(err) : ok({ message: 'Logged on ' + company + '.', day: dayOf_(new Date()) });
+}
+
 // ---------- one-time setup (run from the editor) ----------
 
 // Adds the two boxes to the season tab if they aren't there, opens just those

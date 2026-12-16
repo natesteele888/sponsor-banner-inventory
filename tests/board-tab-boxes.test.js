@@ -54,7 +54,9 @@ const ctx = {
   SpreadsheetApp: { flush() {} }, console: { log() {} },
   sponsorTabName_: () => 'Enter sponsors here', sponsorMe_: () => (ctx.WHO && ctx.WHO.email === 'matt@example.com' ? 'Matt' : ''),
   logChanges_: (sh, e) => logged.push(...e), forgetBoardRows_: () => { ctx.forgot = (ctx.forgot || 0) + 1; },
-  dayOf_: () => '2026-12-16'
+  dayOf_: () => '2026-12-16',
+  canEditSponsors_: () => ctx.canEdit !== false, underRateLimit: () => true,
+  sponsorSpreadsheet_: () => book, fail: m => ({ ok: false, error: m }), ok: o => Object.assign({ ok: true }, o)
 };
 vm.createContext(ctx);
 vm.runInContext([pickFn(season, 'companyKey_'), pickFn(season, 'headerRow_'), pickFn(edits, 'sponsorHead_'), read('BoardTab.gs').replace(/^var (BOX_\w+)/gm, 'var $1')].join('\n'), ctx);
@@ -90,4 +92,18 @@ ctx.boardTabEdit({ range: entry.getRange(2, 4) });
 ok(JSON.stringify(entry.grid) === before, 'edits on other tabs do nothing');
 type(11, 5, '=HYPERLINK("x")');
 ok(entry.grid[1][3].startsWith('Dec 16: =HYPERLINK'), 'a formula-looking note is stored as text (day comes first)');
+// The app's "I sent it" on My sponsors.
+ctx.WHO = { email: 'matt@example.com' };
+let res = ctx.sponsorFollowupLog({ company: 'Sample Ice Cream', text: 'Follow-up email from my Gmail: Checking in' });
+ok(res.ok && /Logged on Sample Ice Cream/.test(res.message), 'app log saves');
+const sic = entry.grid.findIndex(r => r[0] === 'Sample Ice Cream');
+ok(entry.grid[sic][3].startsWith('Dec 16, Matt: Follow-up: Follow-up email from my Gmail: Checking in'), 'app log puts the line on top of Notes');
+ok(entry.grid[sic][2] === '2026-12-16 Follow-up email from my Gmail: Checking in (Matt)', 'app log sets Last follow-up');
+ctx.canEdit = false;
+res = ctx.sponsorFollowupLog({ company: 'Sample Ice Cream', text: 'x' });
+ok(!res.ok && /editors/.test(res.error), 'app log is for editors only');
+ctx.canEdit = true;
+res = ctx.sponsorFollowupLog({ company: 'Not On The Sheet', text: 'x' });
+ok(!res.ok && /Could not find/.test(res.error), 'app log refuses a sponsor not on the sheet');
+ctx.WHO = null;
 console.log('board tab boxes: ' + n + ' checks pass');
