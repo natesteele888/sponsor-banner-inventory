@@ -146,6 +146,31 @@
     }
     return suggestions(r).filter(reusable)[0] || suggestions(r)[0] || null;
   }
+  // When to order (Nate, Dec 16): every banner up well before Parade Day and
+  // the Hit-A-Thon, Sat May 15, 2027. Last spring's 48HourPrint order took
+  // about 8 days from order to doorstep (ordered Apr 29, arrived May 7, 2026),
+  // so ordering by Thu Apr 1 leaves time for a proof, a reprint and hanging
+  // before the season starts. Planning only: nothing is ordered from here.
+  var ORDER_PLAN = { by: '2027-04-01', byText: 'Thu, Apr 1, 2027', event: 'Parade Day and the Hit-A-Thon, Sat May 15',
+    lead: 'Last spring’s order took about 8 days from order to doorstep (Apr 29 to May 7).' };
+  // League banners the board reuses every year, apart from sponsor banners
+  // (Nate, Dec 16): one per division, and the 75th anniversary banner for
+  // each field (1952 to 2027). Ideas to plan with Matt; nothing ordered.
+  var LEAGUE_BANNERS = {
+    anniversary: { title: '75th anniversary', note: 'LYBS 75 years, 1952 to 2027. One for each field.', fields: ['McNally', 'Marshall', 'Fitzgerald'] },
+    divisions: ['Co-ed T-Ball', 'Rookies', 'Minors', 'Majors', 'Softball 8U', 'Softball 10U', 'Softball 12U', 'Softball 16U']
+  };
+  // A simple design idea for the 75th banner, in the app's navy and blue.
+  function anniversaryArt() {
+    return '<svg class="sb-art" viewBox="0 0 600 200" role="img" aria-label="Design idea: LYBS 75 years, 1952 to 2027">' +
+      '<rect width="600" height="200" rx="6" fill="#141A2B"/><rect x="10" y="10" width="580" height="180" rx="4" fill="none" stroke="#2E52E8" stroke-width="4"/>' +
+      '<text x="150" y="132" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="120" fill="#fff">75</text>' +
+      '<text x="390" y="78" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="46" fill="#fff" letter-spacing="2">LYBS 75 YEARS</text>' +
+      '<text x="390" y="118" text-anchor="middle" font-family="DM Sans, Arial, sans-serif" font-size="18" fill="#C9D3FF">Lunenburg Youth Baseball &amp; Softball</text>' +
+      '<rect x="300" y="136" width="180" height="34" rx="17" fill="#2E52E8"/>' +
+      '<text x="390" y="159" text-anchor="middle" font-family="DM Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#fff">1952 · 2027</text></svg>';
+  }
+
   // The 2027 banners at a glance (Nate, Dec 16: "just simplify it a little
   // bit"): what to order and whether a design is in, who's covered from stock
   // with the banner showing, and who we're waiting on. Tap a name to open it.
@@ -173,6 +198,7 @@
     };
     box.classList.remove('hidden');
     box.innerHTML =
+      '<p class="sb-orderby"><b>Order by ' + esc(ORDER_PLAN.byText) + '</b> to have them up well before ' + esc(ORDER_PLAN.event) + '. <span class="hint">' + esc(ORDER_PLAN.lead) + '</span></p>' +
       sec('To order', order.length, o.each && paidOrder ? 'about ' + money(paidOrder * o.each) : '',
         order.length ? '<ul class="sb-list">' + order.map(function (r) {
           var d = design(r);
@@ -185,9 +211,19 @@
             (b && !r.assignedBannerId ? '<span class="so-said">Best match, not picked yet</span>' : '') + '</li>';
         }).join('') + '</ul>' : '<p class="hint">Nobody is set to use a banner from stock yet.</p>') +
       sec('Waiting on info', wait.length, '',
-        wait.length ? '<p class="sb-names">' + wait.map(function (r) {
-          return '<button type="button" class="so-item sb-chip" data-key="' + esc(r.key) + '">' + esc(r.company) + (!isPaid(r) ? ' <span class="hint">(not paid)</span>' : r.requestStatus === 'Info received' ? ' <span class="hint">(info in, banner not picked)</span>' : '') + '</button>';
-        }).join('') + '</p>' : '<p class="hint">Nobody. Every banner is decided.</p>') +
+        wait.length ? '<ul class="sb-list">' + wait.map(function (r) {
+          var w = !isPaid(r) ? ['Not paid yet', 'muted'] : r.requestStatus === 'Info received' ? ['Info in, banner not picked', 'warn'] : ['Packet not back', 'muted'];
+          return '<li class="sb-row">' + name(r) + '<span class="badge ' + w[1] + '">' + esc(w[0]) + '</span></li>';
+        }).join('') + '</ul>' : '<p class="hint">Nobody. Every banner is decided.</p>') +
+      sec('League banners', LEAGUE_BANNERS.anniversary.fields.length + LEAGUE_BANNERS.divisions.length, 'reused every year, planning only',
+        '<p class="hint">Not sponsor banners, and nothing here is ordered. Same order-by date.</p>' +
+        '<div class="sb-anniv">' + anniversaryArt() + '<div><b>' + esc(LEAGUE_BANNERS.anniversary.title) + '</b> <span class="badge muted">Idea</span>' +
+          '<p class="hint">' + esc(LEAGUE_BANNERS.anniversary.note) + '</p><ul class="sb-list">' + LEAGUE_BANNERS.anniversary.fields.map(function (f) {
+            return '<li class="sb-row"><span class="sb-name">' + esc(f) + '</span><span class="badge muted">Planned</span></li>';
+          }).join('') + '</ul></div></div>' +
+        '<h4 class="sb-sub">Division banners</h4><ul class="sb-list">' + LEAGUE_BANNERS.divisions.map(function (d) {
+          return '<li class="sb-row"><span class="sb-name">' + esc(d) + '</span><span class="badge muted">Idea</span></li>';
+        }).join('') + '</ul>') +
       (o.each ? '<p class="hint">About ' + money(o.each) + ' a banner' + (o.vendor ? ' at ' + esc(o.vendor) : '') + ', paid ones only. Pricing only: nothing is ordered from here.</p>' : '');
     $$('#seasonOrder .so-item').forEach(function (b) { b.addEventListener('click', function () { open(b.dataset.key); }); });
     wireThumbs('#seasonOrder');
