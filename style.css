@@ -120,6 +120,11 @@ main { position: relative; z-index: 1; padding: 14px 16px 32px; max-width: 1040p
   .toolbar { flex-direction: row; align-items: flex-end; gap: 12px; }
   .toolbar > input[type=search] { flex: 1 1 320px; min-width: 0; }
   .toolbar .filters { margin: 0; flex: 0 1 auto; }
+  /* Sponsors: search, Owner, Town (and Show on Teams) and Refresh on one
+     row; the search box takes what's left (Nate, Dec 16: "hate how this is on 2 lines"). */
+  #view-sponsors .toolbar .filters { flex-wrap: nowrap; }
+  #view-sponsors .toolbar .filters label { flex: 0 0 170px; max-width: 170px; }
+  #view-sponsors .toolbar > input[type=search] { flex-basis: 200px; }
 }
 
 .status { font-size: 13px; color: var(--ink2); min-height: 16px; }
