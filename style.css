@@ -1144,6 +1144,8 @@ button.st-chip.sp-fb { cursor: pointer; font-family: inherit; }
 /* 2027 banners at a glance (Nate, Dec 16): to order, from stock, waiting on info. */
 #view-season .season-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sb-sec { margin: 0 0 14px; }
+#seasonOrder .sp-stage-tabs { margin: 0 0 10px; }
+.sb-panel { margin: 0 0 16px; }
 .sb-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; }
 .sb-extra { font-size: 14px; font-weight: 600; color: var(--ink2); }
 .sb-list { list-style: none; margin: 0; padding: 0; }

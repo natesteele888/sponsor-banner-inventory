@@ -81,6 +81,7 @@
     $$('#seasonSummary [data-show]').forEach(function (b) {
       b.addEventListener('click', function () {
         S.filter = b.dataset.show;
+        S.sbTab = b.dataset.show === 'all' ? 'need' : b.dataset.show;
         var sel = $('#seasonFilter'); if (sel) sel.value = S.filter;
         render();
         var list = $('#seasonList'); if (list && list.scrollIntoView) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -174,6 +175,24 @@
   // The 2027 banners at a glance (Nate, Dec 16: "just simplify it a little
   // bit"): what to order and whether a design is in, who's covered from stock
   // with the banner showing, and who we're waiting on. Tap a name to open it.
+  var SB_TAB_KEY = 'lybsSbTab', SB_TABS = ['need', 'stock', 'order', 'waiting'];
+  function sbTab() {
+    var k = S.sbTab;
+    if (!k) { try { k = localStorage.getItem(SB_TAB_KEY) || ''; } catch (e) { k = ''; } }
+    return SB_TABS.indexOf(k) >= 0 ? k : 'need';
+  }
+  // Show one banner section in place, as the Sponsors tab does.
+  function showSb(k) {
+    S.sbTab = k;
+    try { localStorage.setItem(SB_TAB_KEY, k); } catch (e) { }
+    $$('#seasonOrder .sp-stage-tab').forEach(function (b) {
+      var on = b.dataset.sb === k;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    $$('#seasonOrder .sb-panel').forEach(function (p) { p.hidden = p.dataset.sb !== k; });
+  }
+
   function renderOrder() {
     var box = $('#seasonOrder');
     if (!box) return;
@@ -196,23 +215,38 @@
     var sec = function (title, n, extra, body) {
       return '<section class="sb-sec"><h3>' + title + ' <span class="sp-sec-n">' + n + '</span>' + (extra ? ' <span class="sb-extra">' + extra + '</span>' : '') + '</h3>' + body + '</section>';
     };
+    // Same section tabs as the Sponsors tab (Nate, Dec 16): one list shows at a time.
+    var need = S.rows.filter(needsBanner).sort(byName);
+    var waitBadge = function (r) { return !isPaid(r) ? ['Not paid yet', 'muted'] : r.requestStatus === 'Info received' ? ['Info in, banner not picked', 'warn'] : ['Packet not back', 'muted']; };
+    var tabs = [['need', 'Need banners', need.length], ['stock', 'From stock', stock.length], ['order', 'To order', order.length], ['waiting', 'Waiting on info', wait.length]];
+    var cur = sbTab();
+    var panel = function (k, body) { return '<div class="sb-panel" data-sb="' + k + '" id="sbSec-' + k + '" role="tabpanel" aria-labelledby="sbTab-' + k + '"' + (k === cur ? '' : ' hidden') + '>' + body + '</div>'; };
     box.classList.remove('hidden');
     box.innerHTML =
       '<p class="sb-orderby"><b>Order by ' + esc(ORDER_PLAN.byText) + '</b> to have them up well before ' + esc(ORDER_PLAN.event) + '. <span class="hint">' + esc(ORDER_PLAN.lead) + '</span></p>' +
-      sec('To order', order.length, o.each && paidOrder ? 'about ' + money(paidOrder * o.each) : '',
+      '<div class="sp-stage-tabs" role="tablist" aria-label="Banner sections">' + tabs.map(function (t) {
+        var on = t[0] === cur;
+        return '<button type="button" class="sp-stage-tab" role="tab" id="sbTab-' + t[0] + '" aria-controls="sbSec-' + t[0] + '" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-sb="' + t[0] + '">' +
+          esc(t[1]) + ' <span class="sp-sec-n">' + t[2] + '</span></button>';
+      }).join('') + '</div>' +
+      panel('need', need.length ? '<ul class="sb-list">' + need.map(function (r) {
+          var b = isToOrder(r) ? ['To order', 'warn'] : isStockNow(r) ? ['From stock', 'ok'] : waitBadge(r);
+          return '<li class="sb-row">' + name(r) + '<span class="badge ' + b[1] + '">' + esc(b[0]) + '</span></li>';
+        }).join('') + '</ul>' : '<p class="hint">No sponsors need a banner yet.</p>') +
+      panel('order', (o.each && paidOrder ? '<p class="hint">About ' + money(paidOrder * o.each) + ' for these.</p>' : '') + (
         order.length ? '<ul class="sb-list">' + order.map(function (r) {
           var d = design(r);
           return '<li class="sb-row">' + name(r) + '<span class="badge ' + d[1] + '">' + esc(d[0]) + '</span></li>';
-        }).join('') + '</ul>' : '<p class="hint">Nothing to order right now.</p>') +
-      sec('From stock', stock.length, '',
+        }).join('') + '</ul>' : '<p class="hint">Nothing to order right now.</p>')) +
+      panel('stock',
         stock.length ? '<ul class="sb-list sb-stock">' + stock.map(function (r) {
           var b = stockBanner(r);
           return '<li class="sb-row">' + thumb(b, 'No picture on file') + name(r) +
             (b && !r.assignedBannerId ? '<span class="so-said">Best match, not picked yet</span>' : '') + '</li>';
         }).join('') + '</ul>' : '<p class="hint">Nobody is set to use a banner from stock yet.</p>') +
-      sec('Waiting on info', wait.length, '',
+      panel('waiting',
         wait.length ? '<ul class="sb-list">' + wait.map(function (r) {
-          var w = !isPaid(r) ? ['Not paid yet', 'muted'] : r.requestStatus === 'Info received' ? ['Info in, banner not picked', 'warn'] : ['Packet not back', 'muted'];
+          var w = waitBadge(r);
           return '<li class="sb-row">' + name(r) + '<span class="badge ' + w[1] + '">' + esc(w[0]) + '</span></li>';
         }).join('') + '</ul>' : '<p class="hint">Nobody. Every banner is decided.</p>') +
       sec('League banners', LEAGUE_BANNERS.anniversary.fields.length + LEAGUE_BANNERS.divisions.length, 'reused every year, planning only',
@@ -226,6 +260,16 @@
         }).join('') + '</ul>') +
       (o.each ? '<p class="hint">About ' + money(o.each) + ' a banner' + (o.vendor ? ' at ' + esc(o.vendor) : '') + ', paid ones only. Pricing only: nothing is ordered from here.</p>' : '');
     $$('#seasonOrder .so-item').forEach(function (b) { b.addEventListener('click', function () { open(b.dataset.key); }); });
+    $$('#seasonOrder .sp-stage-tab').forEach(function (b, i, all) {
+      b.addEventListener('click', function () { showSb(b.dataset.sb); });
+      b.addEventListener('keydown', function (e) {
+        var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        var nb = all[(i + d + all.length) % all.length];
+        showSb(nb.dataset.sb); nb.focus();
+      });
+    });
     wireThumbs('#seasonOrder');
   }
 
