@@ -252,10 +252,14 @@
         return '<button type="button" class="sp-stage-tab" role="tab" id="sbTab-' + t[0] + '" aria-controls="sbSec-' + t[0] + '" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-sb="' + t[0] + '">' +
           esc(t[1]) + ' <span class="sp-sec-n">' + t[2] + '</span></button>';
       }).join('') + '</div>' +
-      panel('need', need.length ? '<ul class="sb-list">' + need.map(function (r) {
+      // Grouped by plan (Nate, Dec 16): from stock, then to order, then still waiting.
+      panel('need', need.length ? [['From stock', isStockNow], ['To order', isToOrder], ['Waiting on info', function (r) { return !isStockNow(r) && !isToOrder(r); }]].map(function (g) {
+        var rows = need.filter(g[1]);
+        return rows.length ? '<h4 class="sb-sub">' + esc(g[0]) + ' <span class="sp-sec-n">' + rows.length + '</span></h4><ul class="sb-list">' + rows.map(function (r) {
           var b = isToOrder(r) ? ['To order', 'warn'] : isStockNow(r) ? ['From stock', 'ok'] : waitBadge(r);
           return '<li class="sb-row">' + name(r) + '<span class="badge ' + b[1] + '">' + esc(b[0]) + '</span></li>';
-        }).join('') + '</ul>' : '<p class="hint">No sponsors need a banner yet.</p>') +
+        }).join('') + '</ul>' : '';
+      }).join('') : '<p class="hint">No sponsors need a banner yet.</p>') +
       panel('order', (o.each && paidOrder ? '<p class="hint">About ' + money(paidOrder * o.each) + ' for these.</p>' : '') + (
         order.length ? '<ul class="sb-list">' + order.map(function (r) {
           var d = design(r);
