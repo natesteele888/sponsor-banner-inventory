@@ -48,10 +48,8 @@ function followupIsAuto_(h) {
   return FOLLOWUP_AUTO.test(String(h.subject || '').trim());
 }
 
-function followupLog_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(FOLLOWUP_PROP) || '{}') || {}; } catch (e) { return {}; }
-}
-function saveFollowupLog_(log) { PropertiesService.getScriptProperties().setProperty(FOLLOWUP_PROP, JSON.stringify(log)); }
+// { companyKey: { sent: [{ at, to, by }] } } (LogStore.gs).
+function followupLog_() { return logLoad_(FOLLOWUP_PROP); }
 function followupSentToday_(log) {
   var today = dayOf_(new Date()), n = 0;
   Object.keys(log).forEach(function (k) { (log[k].sent || []).forEach(function (x) { if (x.at === today) n++; }); });
@@ -276,16 +274,15 @@ function followupSend(data) {
       var to = st.email.toLowerCase();
       if (seen[to]) { res.error = 'Same address as another one in this batch. Not sent.'; return; }
       if (left <= 0) { res.error = 'Today’s limit of ' + FOLLOWUP_DAY_MAX + ' is reached. Not sent.'; return; }
-      try {
-        var sent = followupSendOne_(st, followupText_(st, s));
-        if (!sent.ok) { res.error = sent.error; return; }
-      } catch (e) { res.error = 'Gmail refused it: ' + String(e.message || e).slice(0, 120); return; }
+      var key = companyKey_(r.company), which = st.n + 1;
+      var sent = sendOnce_('followup', key + '|' + which, function () { return followupSendOne_(st, followupText_(st, s)); }, function (at) {
+        var e = { sent: ((log[key] && log[key].sent) || []).concat([{ at: at, to: to, by: String(WHO.email || '') }]) };
+        logPut_(FOLLOWUP_PROP, key, e);
+        log[key] = e;
+      });
+      if (!sent.ok) { res.error = sent.error; return; }
       seen[to] = 1; left--; n++;
-      var key = companyKey_(r.company);
-      log[key] = log[key] || { sent: [] };
-      log[key].sent.push({ at: today, to: to, by: String(WHO.email || '') });
-      saveFollowupLog_(log);
-      noteOnBoardCopy_(r.company, 'Last follow-up', today + ' Follow-up ' + log[key].sent.length);
+      noteOnBoardCopy_(r.company, 'Last follow-up', today + ' Follow-up ' + which);
       res.sent = true; res.to = st.email;
     });
     return ok({ results: results, sent: n,

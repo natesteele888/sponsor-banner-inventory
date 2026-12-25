@@ -37,7 +37,9 @@ jerseys, plaques) are listed under the sponsors.
   "Sponsoring" answer and the jersey name, from the sign-up tab and the info
   packets) so the jersey order knows whose team a sponsor wants, and
   `lostPicks` (a team picked under a company name that's no longer on the
-  sheet). No contacts, comments or files.
+  sheet). No contacts, comments or files. A website sign-up's ask and jersey
+  name count only once its email is on that sponsor's row, or its Paid cell on
+  the sign-ups tab says Yes: anyone can type a real sponsor's name there.
 - **Banner-level sponsors ($500+) and their banner plan:** tab
   `<season> Banners` of the same private Sheet (see 2027-sponsor-intake.md).
 - **How another app reads it:** POST to the Apps Script `/exec` address in
@@ -88,12 +90,19 @@ Dashboard's Firestore: each open of the tab reads the sheet again.
    `Season.gs` has that code now.
 4. Files → + → Script, name it `History`, paste in `apps-script/History.gs`
    (the year-over-year strip).
+   and `LogStore`, with `apps-script/LogStore.gs` (what was sent, and one save
+   at a time). Add `LogStore` before pasting the files that use it.
 5. Deploy → Manage deployments → pencil → Version: New version → Deploy.
    The `/exec` address stays the same. Google may ask once to allow the
    script to read the sheet's saved versions.
 
-The first time the tab opens, the backend looks the sheet up by name. If the
-sheet is ever renamed, run `forgetSponsorSheet` once from the editor.
+The first time the tab opens, the backend looks the sheet up by name and
+remembers it. By name, only a sheet that this script's own account or the
+league's owns counts, so nobody can share a look-alike into the app; for a
+sheet someone else owns, put its id in the `SPONSOR_SHEET_USE` Script Property
+(`PACKET_SHEET_ID` for the packets sheet, `SPONSOR_LOGO_FOLDER_ID` for the logo
+folder). A remembered sheet stays remembered even when Google can't open it for
+a moment. If it's ever replaced, run `forgetSponsorSheet` once from the editor.
 
 ## Year over year
 
@@ -200,7 +209,7 @@ never given one. Follow-up emails also skip a row whose Status is Paid or Not
 sponsoring. Set `SPONSOR_EDITS` to `off` to stop every edit at once (the app goes
 back to read-only); delete it to turn edits back on.
 
-- **Add a contact:** any signed-in board member can add a person or business
+- **Add a contact:** sponsorship editors can add a person or business
   they reached out to. A name already on the sheet is refused. Columns the
   sheet works out with a formula get the row above's formula.
 - **Edit a row, Mark paid, Mark contacted, Not sponsoring, Assign:** only
@@ -227,6 +236,10 @@ back to read-only); delete it to turn edits back on.
   **Changes**.
 - Each save checks the row still holds the same sponsor, so a sheet that was
   re-sorted since the page loaded is not written to the wrong row.
+- **Long notes:** the app gets the first 500 characters of a cell. Saving
+  other columns leaves a longer one alone, a payment note goes after all of
+  it, and rewriting it from the app is refused: use **Add a note**, or the
+  sheet itself.
 
 ## Views, towns and owners
 
@@ -266,6 +279,14 @@ preview of each email.
   `SPONSOR_DEADLINE` (default "March 20"), `NUDGES_LIVE` ("on" sends to
   sponsors; otherwise tests go to `RECEIPTS_TEST_TO`), and the shared
   `RECEIPT_ORG_ADDRESS` for where checks go.
+
+## An email goes once
+
+Each email to a sponsor is marked as sending, sent, then recorded, one Script
+Property per sponsor (`RECEIPTS_<season>__...`, `OUTREACH_<season>__...` and so
+on; the older single properties are still read). If the mark can't be saved,
+nothing is sent. If a send stops partway, Send says it may have gone and to
+check your Sent mail first; the next Send after that goes ahead.
 
 ## What the app is allowed to email
 

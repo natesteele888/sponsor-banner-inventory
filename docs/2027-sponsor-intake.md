@@ -129,5 +129,7 @@ Sponsor emails are always **drafts** in Gmail for Nate to send.
 
 Change `SEASON`, `INFO_DEADLINE` and `DONATIONS_SINCE` at the top of
 `Season.gs`. The new season's sponsorship sheet is found by its name
-(`<year>_Sponsorship Sheet`), a new "<year> Banners" tab is made on its own,
+(`<year>_Sponsorship Sheet`) when this script's account or the league's owns
+it; if someone else does, put its id in the `SPONSOR_SHEET_USE` Script
+Property. A new "<year> Banners" tab is made on its own,
 and team picks start empty under the new year's `SPONSOR_TEAM_<year>_` names.
