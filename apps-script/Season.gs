@@ -1087,8 +1087,42 @@ function sponsorSheet() {
     sponsors: sponsors,
     jerseys: jerseys.rows.filter(function (r) { return r.company; }),
     online: online.rows.filter(function (r) { return r.company; }),
+    asks: sponsorAsks_(ss),
+    // Team picks left behind when a company was renamed or taken off the sheet.
+    lostPicks: sponsorTeams_().rows.filter(function (t) {
+      return (t.division || t.team) && !sponsors.some(function (r) { return companyKey_(r.company) === String(t.key); });
+    }).map(function (t) { return { company: String(t.company).slice(0, 120), team: picked[String(t.key)].slice(0, 160) }; }),
     missing: main.missing.filter(function (m) { return !/: jerseyName$/.test(m); }).concat(jerseys.missing, online.missing)
   };
+}
+
+// What sponsors asked for when they signed up ("the team Pat Q. plays on",
+// "Minors baseball") and the jersey name they typed, from the website sign-up
+// tab and the info packets. Nobody copies these onto the main list by hand, so
+// without this the jersey order never heard about them. Name, ask and jersey
+// name only: no contact, comment or file columns leave here. A tab that can't
+// be read just adds nothing; the sheet itself still answers.
+function sponsorAsks_(ss) {
+  var out = [];
+  var add = function (r, signup) {
+    var t = function (v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); };
+    var ask = t(r.ask, 200), jn = t(r.jerseyName, 80);
+    if (t(r.company, 120) && (ask || jn || signup)) out.push({ company: t(r.company, 120), ask: ask, jerseyName: jn, signup: signup });
+  };
+  try {
+    sheetRows_(ss, SIGNUP_TAB, { company: /^business/, ask: /^sponsoring/, jerseyName: /^name on jersey/ }, ['ask']).rows
+      .forEach(function (r) { add(r, true); });
+  } catch (e) { console.log('sign-up asks: ' + e); }
+  try {
+    var pk = snapRead_('packets', false, sponsorPackets);
+    var low = (pk.headers || []).map(function (h) { return String(h).toLowerCase().trim(); });
+    var at = function (re) { for (var i = 0; i < low.length; i++) if (re.test(low[i])) return i; return -1; };
+    var cBiz = at(/^business/), cAsk = at(/^sponsoring/), cJer = at(/^name on jersey/);
+    (pk.rows || []).forEach(function (r) {
+      add({ company: cBiz < 0 ? '' : r.cells[cBiz], ask: cAsk < 0 ? '' : r.cells[cAsk], jerseyName: cJer < 0 ? '' : r.cells[cJer] }, false);
+    });
+  } catch (e) { console.log('packet asks: ' + e); }
+  return out;
 }
 
 // One tab as a list of plain objects with only the wanted fields, every value
