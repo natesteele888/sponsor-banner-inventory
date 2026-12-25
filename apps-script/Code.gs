@@ -184,7 +184,8 @@ function route_(action, data) {
     if (action === 'seasonUpdate') return seasonUpdate(data);
     if (action === 'seasonAdd') return seasonAdd(data);
     if (action === 'seasonRequest') return seasonRequest(data);
-    if (action === 'seasonScan') return ok({ added: scanForNewSponsors() });
+    // The hourly trigger runs the scan with nobody signed in, so the check is here.
+    if (action === 'seasonScan') return canEditSponsors_() ? ok({ added: scanForNewSponsors() }) : fail(EDITORS_ONLY);
     // The Sponsors tab: the sponsorship sheet, read live, and sponsor-to-team picks.
     if (action === 'sponsorBook') {
       // The sheet, the change log and the sheet's edit settings, shared by
@@ -205,6 +206,7 @@ function route_(action, data) {
     if (action === 'sponsorAdd') return sponsorAdd(data);
     if (action === 'sponsorEdit') return sponsorEdit(data);
     if (action === 'sponsorNote') return sponsorNote(data);
+    if (action === 'sponsorFollowupLog') return sponsorFollowupLog(data);
     if (action === 'outreachList') return outreachList(data);
     if (action === 'outreachPreview') return outreachPreview(data);
     if (action === 'outreachSend') return outreachSend(data);
@@ -218,6 +220,8 @@ function route_(action, data) {
     if (action === 'followupSend') return followupSend(data);
     if (action === 'sponsorLastContact') return sponsorLastContact(data);
     if (action === 'sponsorCameIn') return sponsorCameIn(data);
+    if (action === 'sponsorFbCallout') return sponsorFbCallout(data);
+  if (action === 'sponsorFbPlan') return sponsorFbPlan(data);
     if (action === 'allowSent') return allowSent(data);
     if (action === 'sponsorPacketLink') return sponsorPacketLink(data);
     if (action === 'welcomeList') return welcomeList(data);
@@ -335,12 +339,31 @@ function accessCheck() {
   console.log(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'x').length);
 }
 
+// A quick look at a sign-in token before Google is asked about it, so junk
+// costs nothing: three parts, made for this Firebase project, for somebody,
+// and not past its time. It proves nothing by itself; Google still checks it.
+function tokenLooksRight_(idToken, project) {
+  var parts = String(idToken).split('.');
+  if (parts.length !== 3 || !parts[0] || !parts[2] || idToken.length > 8000) return false;
+  try {
+    var mid = parts[1];
+    while (mid.length % 4) mid += '=';
+    var p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(mid)).getDataAsString('UTF-8'));
+    return !!p && p.aud === project && typeof p.sub === 'string' && !!p.sub && Number(p.exp) * 1000 > Date.now();
+  } catch (e) { return false; }
+}
+
+// Google being busy (429 or 5xx) isn't a no: it's never remembered as one.
+function googleBusy_(code) { return code === 429 || code >= 500; }
+
 // Google checks the token, and the Dashboard's own approved list supplies the
-// role, so there is one list of who is on the board. An answer is remembered
-// for five minutes, because each banner photo is its own request.
+// role, so there is one list of who is on the board. An answer, yes or no, is
+// remembered for five minutes, because each banner photo is its own request.
 function authorize(idToken) {
   var denied = { ok: false, error: 'This account does not have board access to LYBS Sponsors.' };
+  var expired = { ok: false, error: 'Your sign-in expired. Please sign in again.' };
   if (!idToken) return { ok: false, error: 'Please sign in.' };
+  if (!tokenLooksRight_(idToken, FIREBASE_PROJECT)) return expired;
 
   var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken);
   var cacheKey = 'auth_' + Utilities.base64EncodeWebSafe(digest);
@@ -351,15 +374,20 @@ function authorize(idToken) {
     var hn = hp[2] ? decodeURIComponent(hp[2]) : '';
     if (hp[0] === 'yes') return hp[1] ? (hn ? { ok: true, email: hp[1], name: hn } : { ok: true, email: hp[1] }) : { ok: true };
     if (hp[0] === 'sponsors') return hp[1] ? { ok: true, sponsorsOnly: true, email: hp[1] } : { ok: true, sponsorsOnly: true };
+    if (hp[0] === 'expired') return expired;
+    if (hp[0] === 'no') return denied;
   }
+  var refuse = function (word, answer) { cache.put(cacheKey, word, 300); return answer; };
 
   var lookup = UrlFetchApp.fetch(
     'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_WEB_API_KEY,
     { method: 'post', contentType: 'application/json',
       payload: JSON.stringify({ idToken: idToken }), muteHttpExceptions: true });
-  if (lookup.getResponseCode() !== 200) return { ok: false, error: 'Your sign-in expired. Please sign in again.' };
+  if (googleBusy_(lookup.getResponseCode())) throw new Error('sign-in check: ' + lookup.getResponseCode());   // doPost: try again in a minute
+  if (lookup.getResponseCode() === 400) return refuse('expired', expired);
+  if (lookup.getResponseCode() !== 200) return expired;
   var user = (JSON.parse(lookup.getContentText()).users || [])[0];
-  if (!user || !user.localId) return denied;
+  if (!user || !user.localId) return refuse('no', denied);
 
   var allowed = false;
   if (user.emailVerified && emailHash_(user.email) === BOOTSTRAP_ADMIN_EMAIL_HASH) {
@@ -369,6 +397,8 @@ function authorize(idToken) {
       'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT +
         '/databases/(default)/documents/lybs_bins/lybs-approved?mask.fieldPaths=uids',
       { headers: { Authorization: 'Bearer ' + idToken }, muteHttpExceptions: true });
+    if (googleBusy_(doc.getResponseCode())) throw new Error('approved list: ' + doc.getResponseCode());
+    if (doc.getResponseCode() === 403) return refuse('no', denied);
     if (doc.getResponseCode() !== 200) return denied;
     allowed = ALLOWED_ROLES.indexOf(roleFromApproved(JSON.parse(doc.getContentText()), user.localId)) >= 0;
   }
@@ -384,7 +414,7 @@ function authorize(idToken) {
     cache.put(cacheKey, 'sponsors|' + mail, 300);
     return { ok: true, sponsorsOnly: true, email: mail };
   }
-  return denied;
+  return refuse('no', denied);
 }
 
 // Google addresses let into this app without a Dashboard role (see SETUP).
@@ -467,11 +497,21 @@ function isBannerPhoto(driveFileId) {
 
 // ---------- writes ----------
 
+// doPost already turns away anyone who isn't an editor; every write checks
+// again on its own, so a change to doPost can't open one by accident.
+var EDITORS_ONLY = 'Only the sponsorship editors can change this.';
+var SAVE_BUSY = 'Someone else is saving right now. Try again in a moment.';
+
 function update(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var id = String(data.id || '');
   if (!id) return fail('No banner id given.');
+  if (!lockOn_(15000)) return fail(SAVE_BUSY);
+  try { return updateRow_(id, data); } finally { lockOff_(); }
+}
 
+function updateRow_(id, data) {
   var sheet = getSheet();
   var range = sheet.getDataRange().getValues();
   var header = range[0];
@@ -510,6 +550,7 @@ function update(data) {
 }
 
 function upload(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many uploads in the last hour — try again shortly.');
   if (!data.photo) return fail('No photo received.');
   var sponsorName = clean(data.sponsorName);
@@ -528,6 +569,12 @@ function upload(data) {
   var blob = Utilities.newBlob(bytes, type, safeName);
   var file = DriveApp.getFolderById(DRIVE_FOLDER_ID).createFile(blob);
 
+  // One upload at a time from here, so two at once never get the same id.
+  if (!lockOn_(30000)) { file.setTrashed(true); return fail(SAVE_BUSY); }
+  try { return uploadRow_(data, sponsorName, file); } finally { lockOff_(); }
+}
+
+function uploadRow_(data, sponsorName, file) {
   var sheet = getSheet();
   var lastRow = sheet.getLastRow();
   var header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];

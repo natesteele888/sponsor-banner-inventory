@@ -30,10 +30,8 @@ var WELCOME_SUBJECT = 'Thank You for Becoming an LYBS Sponsor!';
 var WELCOME_DONATE_DEFAULT = 'https://www.lunenburgybs.com/donate';
 var WELCOME_LEAGUE_MAIL = 'info@lunenburgybs.com';
 
-function welcomeLog_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(WELCOME_PROP) || '{}'); } catch (e) { return {}; }
-}
-function saveWelcomeLog_(log) { PropertiesService.getScriptProperties().setProperty(WELCOME_PROP, JSON.stringify(log)); }
+// { companyKey: { how, at, by, via, to } } (LogStore.gs).
+function welcomeLog_() { return logLoad_(WELCOME_PROP); }
 
 function welcomeSettings_() {
   var p = PropertiesService.getScriptProperties();
@@ -172,11 +170,10 @@ function welcomeSend(data) {
   try {
     var it = welcomeFind_(data);
     if (!it) return fail('That row changed on the sheet. Nothing was sent.');
-    var log = welcomeLog_(), key = companyKey_(it.company), today = dayOf_(new Date());
+    var key = companyKey_(it.company), today = dayOf_(new Date());
     var by = String(WHO && WHO.email || '');
     if (data.mark === true) {
-      log[key] = { how: 'marked', at: today, by: by };
-      saveWelcomeLog_(log);
+      logPut_(WELCOME_PROP, key, { how: 'marked', at: today, by: by });
       return ok({ message: it.company + ' is marked as already welcomed. Nothing was sent.' });
     }
     if (it.had) return fail(it.company + ' already had it' + (it.had.at ? ' (' + it.had.at + ')' : ' from the website') + '. Nothing was sent.');
@@ -195,18 +192,16 @@ function welcomeSend(data) {
     }
     if (pick.how === 'compose') {
       if (data.composed !== true) return ok({ compose: { to: it.email, subject: WELCOME_SUBJECT, text: text, from: pick.email } });
-      log[key] = { how: 'sent', at: today, by: by, via: 'gmail', to: it.email.toLowerCase() };
-      saveWelcomeLog_(log);
+      logPut_(WELCOME_PROP, key, { how: 'sent', at: today, by: by, via: 'gmail', to: it.email.toLowerCase() });
       return ok({ message: it.company + ' is marked as welcomed.' });
     }
     if (data.composed === true) return fail('Nothing to mark. Nothing was sent.');
     var o = { company: it.company, to: it.email, subject: WELCOME_SUBJECT, text: text, html: welcomeHtml_(text), name: String(s.sign.split('\n')[0] || RECEIPT_ORG) };
-    try {   // one sponsor, one To, no CC or BCC
-      var sent = sendGuarded_('welcome', o);
-      if (!sent.ok) return fail(sent.error);
-    } catch (e) { return fail('Gmail refused it: ' + String(e.message || e).slice(0, 120) + ' Nothing was sent.'); }
-    log[key] = { how: 'sent', at: today, by: by, via: sender, to: it.email.toLowerCase() };
-    saveWelcomeLog_(log);
+    // one sponsor, one To, no CC or BCC, and never twice (LogStore.gs)
+    var sent = sendOnce_('welcome', key, function () { return sendGuarded_('welcome', o); }, function (at) {
+      logPut_(WELCOME_PROP, key, { how: 'sent', at: at, by: by, via: sender, to: it.email.toLowerCase() });
+    });
+    if (!sent.ok) return fail(sent.error);
     return ok({ message: 'Welcome email sent to ' + it.email + '.' });
   } finally {
     lock.releaseLock();

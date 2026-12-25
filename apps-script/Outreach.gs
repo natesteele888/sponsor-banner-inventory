@@ -82,10 +82,8 @@ function outreachSettings_() {
   return s;
 }
 
-function outreachLog_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(OUTREACH_PROP) || '{}'); } catch (e) { return {}; }
-}
-function saveOutreachLog_(log) { PropertiesService.getScriptProperties().setProperty(OUTREACH_PROP, JSON.stringify(log)); }
+// Who was emailed: { companyKey: { at, by, via, to } } (LogStore.gs).
+function outreachLog_() { return logLoad_(OUTREACH_PROP); }
 // Businesses set aside "for review" (Nate, Nov 22): kept out of outreach and
 // listed at the very bottom until someone puts them back. Key: companyKey_.
 var OUTREACH_REVIEW_PROP = 'OUTREACH_REVIEW_' + SEASON;
@@ -436,13 +434,14 @@ function outreachSend(data) {
       var o = { company: r.company, to: ck.email, subject: OUTREACH_SUBJECT, text: m.text, html: m.html,
                 name: String(s.sign.split('\n')[0] || RECEIPT_ORG) };
       if (pdf) o.attachments = [pdf];
-      try {   // one sponsor, one To, no CC or BCC
-        var sent = sendGuarded_('outreach', o);
-        if (!sent.ok) { res.error = sent.error; return; }
-      } catch (e) { res.error = 'Gmail refused it: ' + String(e.message || e).slice(0, 120); return; }
+      // one sponsor, one To, no CC or BCC, and never twice (LogStore.gs)
+      var key = companyKey_(r.company);
+      var sent = sendOnce_('outreach', key, function () { return sendGuarded_('outreach', o); }, function (at) {
+        log[key] = { at: at, by: String(WHO.email || ''), via: sender, to: to };
+        logPut_(OUTREACH_PROP, key, log[key]);
+      });
+      if (!sent.ok) { res.error = sent.error; return; }
       seen[to] = 1; left--;
-      log[companyKey_(r.company)] = { at: dayOf_(new Date()), by: String(WHO.email || ''), via: sender, to: to };
-      saveOutreachLog_(log);
       res.sent = true; res.to = ck.email;
       marks.push(r);
     });
@@ -552,8 +551,7 @@ function outreachSent(data) {
     if (log[key]) return fail(f.r.company + ' is already marked as emailed.');
     var email = firstEmail_(f.r.emailCell);
     if (!email || String(data.email || '').toLowerCase() !== email.toLowerCase()) return fail('The address on the sheet changed. Nothing was marked.');
-    log[key] = { at: dayOf_(new Date()), by: String(WHO.email || ''), via: 'gmail', to: email.toLowerCase() };
-    saveOutreachLog_(log);
+    logPut_(OUTREACH_PROP, key, { at: dayOf_(new Date()), by: String(WHO.email || ''), via: 'gmail', to: email.toLowerCase() });
     outreachMark_([f.r], sponsorMe_());
     return ok({ message: f.r.company + ' is marked as emailed.' });
   } finally {

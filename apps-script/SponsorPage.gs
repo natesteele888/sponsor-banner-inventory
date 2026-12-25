@@ -137,8 +137,7 @@ function sponsorPageToken_(company) {
   var pages = readPages_();
   var hit = pages.rows.filter(function (r) { return r.key === key && /^[a-f0-9]{40}$/.test(String(r.token)); })[0];
   if (hit) { rememberPageRec_(hit); return String(hit.token); }
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return '';
+  if (!lockOn_(10000)) return '';   // a receipt being sent already holds it (LogStore.gs)
   try {
     pages = readPages_();
     hit = pages.rows.filter(function (r) { return r.key === key && /^[a-f0-9]{40}$/.test(String(r.token)); })[0];
@@ -147,7 +146,7 @@ function sponsorPageToken_(company) {
     pages.sheet.appendRow(pages.header.map(function (h) { return rec[h] == null ? '' : rec[h]; }));
     return rec.token;
   } finally {
-    lock.releaseLock();
+    lockOff_();
   }
 }
 
@@ -447,12 +446,19 @@ function sponsorPageSubmit(data) {
     mark.upgradeTo = upgrade.name; mark.upgradeOwed = upgrade.price - row.amount;
     mark.upgradeAt = todayStamp(); mark.upgradeStatus = UPGRADE_WAITING; mark.upgradePaidAt = '';
   }
-  writeFields_(st.found.pages.sheet, st.found.pages.header, rec._row, mark);
-  forgetPageRec_(token);
-
-  // The 2027 banners tab picks it up: packet in, banner from stock or to order, design needed or file in hand.
-  try { seasonFromPacket_({ row: row, v: v, level: upgrade || level, upgrade: upgrade, notice: notice, folder: folder, inKind: !!row.inKind }); }
-  catch (e) { console.log('packet to banners: ' + e); }
+  // Their packet is on the sheet by now. The two rows it also marks may have
+  // moved while the files were saving, so both are found again under the lock.
+  // If the lock never comes free they're marked anyway, never dropped.
+  var locked = lockOn_(30000);
+  try {
+    var live = pageByToken_(token);
+    if (live) writeFields_(live.pages.sheet, live.pages.header, live.rec._row, mark);
+    else console.log('packet: the page row left the sheet, so it was not marked');
+    forgetPageRec_(token);
+    // The 2027 banners tab picks it up: packet in, banner from stock or to order, design needed or file in hand.
+    try { seasonFromPacket_({ row: row, v: v, level: upgrade || level, upgrade: upgrade, notice: notice, folder: folder, inKind: !!row.inKind }); }
+    catch (e) { console.log('packet to banners: ' + e); }
+  } finally { if (locked) lockOff_(); }
 
   // Always to the script owner, never to the sponsor.
   ownerAlert_(myEmail_(), notice.subject, notice.body);
@@ -622,6 +628,11 @@ function sponsorUpgrades() {
 // the sheet now shows it paid at that level's price. Editors only.
 function sponsorUpgradePaid(data) {
   if (!canEditSponsors_()) return fail('Only the sponsorship editors can record a payment.');
+  if (!lockOn_(15000)) return fail(SAVE_BUSY);
+  try { return upgradePaidRow_(data); } finally { lockOff_(); }
+}
+
+function upgradePaidRow_(data) {
   var key = companyKey_(data.company);
   var pages = readPages_();
   var rec = pages.rows.filter(function (r) { return r.key === key && r.upgradeStatus === UPGRADE_WAITING; })[0];

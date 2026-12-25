@@ -11,8 +11,8 @@
  * who, which sponsor, which column, old value and new value. The app shows
  * it on each sponsor.
  *
- *   Add a contact   any signed-in board member: a person or business they
- *                   reached out to becomes a new row
+ *   Add a contact   only editors: a person or business they reached out to
+ *                   becomes a new row
  *   Edit a row      only editors: every column, paid rows and amounts too
  *   Mark paid       only editors (when the treasurer says a check came in)
  *
@@ -231,7 +231,7 @@ function sponsorHead_(sh) {
   return { v: v, h0: h0, head: v[h0].map(function (h) { return String(h).replace(/\s+/g, ' ').trim(); }) };
 }
 
-// A new contact. Any signed-in board member.
+// A new contact. Editors only.
 // Every write to the board sheet clears the sponsor pages' quick copy of it
 // (SponsorPage.gs), so a sponsor's page never shows an old amount for long.
 function boardRowsGen_() { try { return CacheService.getScriptCache().get('spBoardGen') || '0'; } catch (e) { return '0'; } }
@@ -242,6 +242,7 @@ function forgetBoardRows_() {
 
 function sponsorAdd(data) {
   forgetBoardRows_();
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var sh = writableSponsorSheet_();
   if (!sh) return fail('Adding contacts is turned off right now.');
@@ -287,6 +288,29 @@ function sponsorAdd(data) {
   }
 }
 
+// The app is sent the first BOOK_CELL_MAX characters of a cell, and its edit
+// box is one line, so a long note comes back cut and without its line breaks
+// even when nobody touched it. Told apart here by ignoring spaces:
+//   { same: true }   the cell as the app had it: leave the sheet's own words
+//   { add: text }    the cell with something typed after it (a payment note):
+//                    add that to the whole cell
+//   { cut: true }    a real change to a cell the app never saw all of
+//   null             an ordinary cell
+var BOOK_CELL_MAX = 500;
+function longCellEdit_(was, typed) {
+  was = String(was).trim(); typed = String(typed).trim();
+  var long = was.length > BOOK_CELL_MAX, lines = /[\r\n]/.test(was);
+  if (!was || (!long && !lines && typed.length <= BOOK_CELL_MAX)) return null;
+  var bare = function (s) { return s.replace(/\s+/g, ''); };
+  // After "Add a note" the app holds the whole cell, so try that first.
+  var had = [was, was.slice(0, BOOK_CELL_MAX)].filter(function (s) { return bare(typed).indexOf(bare(s)) === 0; })[0];
+  if (had == null) return long ? { cut: true } : null;
+  for (var i = 0, n = 0; n < bare(had).length; i++) if (/\S/.test(typed.charAt(i))) n++;
+  var rest = typed.slice(i);
+  if (/\s$/.test(had)) rest = rest.replace(/^\s+/, '').replace(/^(?=\w)/, ' ');   // the cut fell on a space
+  return rest.trim() ? { add: rest.slice(0, BOOK_CELL_MAX) } : { same: true };
+}
+
 // Change a row. Editors only. data.values is { header text: new value }.
 function sponsorEdit(data) {
   forgetBoardRows_();
@@ -319,8 +343,11 @@ function sponsorEdit(data) {
       var i = t.head.indexOf(String(h).replace(/\s+/g, ' ').trim());
       if (i < 0) return;
       if (formulas[i]) { kept.push(t.head[i]); return; }
-      var nv = clean(String(values[h] == null ? '' : values[h]).trim(), 500), put = nv, was = String(t.v[row - 1][i]);
-      var rule = rules[i];
+      var nv = clean(String(values[h] == null ? '' : values[h]).trim(), BOOK_CELL_MAX), put = nv, was = String(t.v[row - 1][i]);
+      var rule = rules[i], lc = rule ? null : longCellEdit_(was, values[h] == null ? '' : values[h]);
+      if (lc && lc.same) return;
+      if (lc && lc.cut) { bad = t.head[i] + ' is longer than the app can change, so it was left as it is. If you didn’t touch it, refresh first. To add to it, use Add a note.'; return; }
+      if (lc && lc.add) { put = nv = was + lc.add; if (/^[=+\-@]/.test(put)) put = "'" + put; }
       if (rule && rule.check) {
         var on = checkWord_(nv);
         if (on === null) { bad = t.head[i] + ' is a checkbox: tick it or leave it blank.'; return; }
@@ -506,6 +533,118 @@ function sponsorCameIn(data) {
     sh.getRange(row, c + 1).setValue(nv);
     logChanges_(sh, [{ company: t.v[row - 1][cCo], what: CAMEIN_HEAD, from: was, to: nv }]);
     return ok({ message: nv ? 'Came in by ' + nv.toLowerCase() + '.' : 'Back to working it out on its own.', changed: 1 });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Facebook sponsor callout done (Nate, Dec 15): MVP and Championship
+// sponsors each get their own callout post, and the app shows a green check
+// once it's out. This column holds the day it went out (yyyy-mm-dd), or
+// blank. Editors only. The sheet gets an "FB callout" column at the end the
+// first time it's used, the same way "Came in by" did. Posts nothing.
+var FBCALLOUT_HEAD = 'FB callout';
+function sponsorFbCallout(data) {
+  forgetBoardRows_();
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can change a row.');
+  if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  var nv = String((data && data.day) || '').trim();
+  if (nv) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(nv), d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+    if (!d || d.getMonth() !== Number(m[2]) - 1 || d.getFullYear() < 2020 || d.getTime() > Date.now() + 86400000)
+      return fail('Pick the day the callout went out (not a future day).');
+  }
+  var sh = writableSponsorSheet_();
+  if (!sh) return fail('Editing is turned off right now.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return fail('Someone else is saving right now. Try again in a moment.');
+  try {
+    var t = sponsorHead_(sh), row = Number(data.row);
+    if (!(row > t.h0 + 1) || row > t.v.length) return fail('That row is no longer on the sheet. Refresh and try again.');
+    var cCo = -1;
+    t.head.forEach(function (h, i) { if (cCo < 0 && /^(company|business)/i.test(h)) cCo = i; });
+    if (cCo < 0 || companyKey_(t.v[row - 1][cCo]) !== companyKey_(data.company)) return fail('That row changed since you opened it. Refresh and try again.');
+    var c = -1;
+    t.head.forEach(function (h, i) { if (c < 0 && /^(fb|facebook) ?call ?out/i.test(h)) c = i; });
+    if (c < 0) {
+      if (!nv) return ok({ message: 'Nothing changed.', changed: 0 });
+      var width = 0;
+      t.head.forEach(function (h, i) { if (h) width = i + 1; });
+      c = width;
+      if (c + 1 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+      sh.getRange(t.h0 + 1, c + 1).setValue(FBCALLOUT_HEAD);
+    }
+    var raw = c < t.head.length ? t.v[row - 1][c] : '';
+    var was = raw instanceof Date ? Utilities.formatDate(raw, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(raw || '');
+    if (was === nv) return ok({ message: 'Nothing changed.', changed: 0 });
+    // Kept as plain text so it reads the same everywhere (no time zone shift).
+    sh.getRange(row, c + 1).setNumberFormat('@').setValue(nv);
+    logChanges_(sh, [{ company: t.v[row - 1][cCo], what: FBCALLOUT_HEAD, from: was, to: nv }]);
+    return ok({ message: nv ? 'Facebook callout marked done.' : 'Facebook callout mark taken off.', changed: 1 });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Callouts tab (Nate, Dec 15): the day a paid MVP or Championship sponsor's
+// Facebook callout is planned for, and whether it's already scheduled in Meta
+// Business Suite. Two columns at the end of the sheet, made on first use:
+// "FB plan" (the day, as text) and "FB scheduled" (Yes or blank). An empty
+// day takes the sponsor off the schedule. Editors only, logged like every edit.
+var FBPLAN_HEAD = 'FB plan';
+var FBSCHED_HEAD = 'FB scheduled';
+function sponsorFbPlan(data) {
+  forgetBoardRows_();
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can change a row.');
+  if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  var day = String((data && data.day) || '').trim();
+  if (day) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day), d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+    if (!d || d.getMonth() !== Number(m[2]) - 1 || d.getFullYear() < 2020 || d.getTime() > Date.now() + 400 * 86400000)
+      return fail('Pick the day the callout is planned for.');
+  }
+  var sched = day && data && data.scheduled ? 'Yes' : '';
+  var sh = writableSponsorSheet_();
+  if (!sh) return fail('Editing is turned off right now.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return fail('Someone else is saving right now. Try again in a moment.');
+  try {
+    var t = sponsorHead_(sh), row = Number(data.row);
+    if (!(row > t.h0 + 1) || row > t.v.length) return fail('That row is no longer on the sheet. Refresh and try again.');
+    var cCo = -1;
+    t.head.forEach(function (h, i) { if (cCo < 0 && /^(company|business)/i.test(h)) cCo = i; });
+    if (cCo < 0 || companyKey_(t.v[row - 1][cCo]) !== companyKey_(data.company)) return fail('That row changed since you opened it. Refresh and try again.');
+    var width = 0;
+    t.head.forEach(function (h, i) { if (h) width = i + 1; });
+    var col = function (re, head, want) {
+      var c = -1;
+      t.head.forEach(function (h, i) { if (c < 0 && re.test(h)) c = i; });
+      if (c < 0 && want) {
+        c = width++;
+        if (c + 1 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+        sh.getRange(t.h0 + 1, c + 1).setValue(head);
+      }
+      return c;
+    };
+    var read = function (c) {
+      var raw = c >= 0 && c < t.head.length ? t.v[row - 1][c] : '';
+      return raw instanceof Date ? Utilities.formatDate(raw, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(raw || '').trim();
+    };
+    var cDay = col(/^(fb|facebook) ?plan/i, FBPLAN_HEAD, !!day);
+    var cSch = col(/^(fb|facebook) ?sched/i, FBSCHED_HEAD, !!sched);
+    var changes = [];
+    if (cDay >= 0 && read(cDay) !== day) {
+      changes.push({ company: t.v[row - 1][cCo], what: FBPLAN_HEAD, from: read(cDay), to: day });
+      // Kept as plain text so it reads the same everywhere (no time zone shift).
+      sh.getRange(row, cDay + 1).setNumberFormat('@').setValue(day);
+    }
+    if (cSch >= 0 && read(cSch) !== sched) {
+      changes.push({ company: t.v[row - 1][cCo], what: FBSCHED_HEAD, from: read(cSch), to: sched });
+      sh.getRange(row, cSch + 1).setValue(sched);
+    }
+    if (!changes.length) return ok({ message: 'Nothing changed.', changed: 0 });
+    logChanges_(sh, changes);
+    return ok({ message: day ? 'Callout day saved.' : 'Taken off the callout schedule.', changed: changes.length });
   } finally {
     lock.releaseLock();
   }

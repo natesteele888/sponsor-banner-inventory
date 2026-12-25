@@ -10,8 +10,9 @@
  *        ▼
  *   Sponsors tab: "Sponsor info packets" list, logo shown from the files folder
  *
- * The sheet is found by its name the first time and remembered in Script
- * Properties, or set PACKET_SHEET_ID to point at it directly (for example
+ * The sheet is found by its name the first time (only one that this script's
+ * own account or the league's owns) and remembered in Script Properties, or
+ * set PACKET_SHEET_ID to point at it directly (for example
  * once it moves to the league's info account; that account must share the
  * sheet and its folder with the account this script runs as). The packet
  * page's own link is the SPONSOR_PACKET_URL Script Property (Receipts.gs
@@ -24,14 +25,12 @@ var PACKET_TAB = 'Packets';
 function packetSpreadsheet_() {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('PACKET_SHEET_ID') || props.getProperty('PACKET_SHEET_FOUND');
-  if (id) {
-    try { return SpreadsheetApp.openById(id); }
-    catch (e) { props.deleteProperty('PACKET_SHEET_FOUND'); if (props.getProperty('PACKET_SHEET_ID')) throw new Error('PACKET_SHEET_ID does not open. Check that the sheet is shared with this account.'); }
-  }
+  if (id) return openKnown_(id, props.getProperty('PACKET_SHEET_ID') ? 'The packets sheet (PACKET_SHEET_ID)' : 'The packets sheet');   // Season.gs
   var it = DriveApp.getFilesByName(PACKET_SHEET_NAME), best = null, bestAt = 0;
   while (it.hasNext()) {
     var f = it.next();
     if (f.isTrashed() || f.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+    if (!ownedHere_(f)) { console.log('Skipped a "' + PACKET_SHEET_NAME + '" that belongs to someone else.'); continue; }
     var at = f.getLastUpdated().getTime();
     if (at <= bestAt) continue;
     var ss;
@@ -122,10 +121,11 @@ function packetLogo(data) {
 
 // Put one info packet on the sponsor list: the business, contact, email,
 // phone and level from that packet's row, read here and not from the page.
-// Any signed-in board member may, as with adding a contact. A business that
+// Editors only, as with adding a contact. A business that
 // is already on the list is refused, so nothing is entered twice. The packet
 // itself stays on the packets sheet untouched.
 function packetAdd(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   var ss = packetSpreadsheet_();
   if (!ss) return fail('The packets sheet was not found.');
   var tab = bookTab_(ss, PACKET_TAB), row = Number(data.row), hit = null;

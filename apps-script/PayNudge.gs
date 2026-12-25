@@ -32,6 +32,9 @@
 // A note on the row that says "No payment reminders" keeps a sponsor out of
 // this list (Nate, Nov 30: a sponsor that pays through its own process).
 var PAY_NUDGE_SKIP = /\bno payment reminders?\b/i;
+// The day each reminder went, kept here too: the sheet's "Last follow-up" can
+// be missing or fail to save, and a reminder must not go twice for that.
+var PAY_NUDGES_PROP = 'PAY_NUDGES_' + SEASON;
 var PAY_NUDGE_FIRST_DAYS = 10;  // about ten days after they said yes (Nate, Dec 3)
 var PAY_NUDGE_DAYS = 7;
 var PAY_NUDGE_URL_DEFAULT = 'https://www.lunenburgybs.com/donate';
@@ -74,7 +77,7 @@ function payNudgeRows_(today) {
             how: col(/^(paid how|payment method|paid by)/), signed: col(/^signed up/), last: col(/^last follow/), notes: col(/^notes?$/) };
   if (c.company < 0 || c.email < 0 || c.status < 0) return [];
   var get = function (r, k) { return c[k] < 0 ? '' : String(r.cells[c[k]] || '').trim(); };
-  var out = [];
+  var out = [], log = logLoad_(PAY_NUDGES_PROP);
   tab.rows.forEach(function (r) {
     var row = { row: r.row, company: get(r, 'company'), contact: get(r, 'contact'), email: firstEmail_(get(r, 'email')),
                 tier: get(r, 'tier'), amountText: get(r, 'amount'), amount: stAmount_(get(r, 'amount')) };
@@ -84,8 +87,9 @@ function payNudgeRows_(today) {
     if (PAY_NUDGE_SKIP.test(get(r, 'notes'))) return;
     row.signed = sheetDay_(get(r, 'signed'));
     row.last = sheetDay_(get(r, 'last'));
-    row.due = payNudgeDue_(row.signed, row.last, today);
     row.key = companyKey_(row.company) + '|' + row.email.toLowerCase();
+    if (String(log[row.key] || '') > row.last) row.last = String(log[row.key]);
+    row.due = payNudgeDue_(row.signed, row.last, today);
     out.push(row);
   });
   return out;
@@ -211,7 +215,8 @@ function payNudgeSend(data) {
     var ed = editedNudge_(data);
     if (ed && ed.error) return fail(ed.error);
     if (ed) m = { subject: ed.subject, text: ed.text, html: nudgeHtml_(ed.text, true) };
-    var how = leagueSend_({ kind: 'followup', company: row.company, to: s.live ? row.email : s.testTo, subject: m.subject, text: m.text, html: m.html, live: s.live });
+    var send = function () { return leagueSend_({ kind: 'followup', company: row.company, to: s.live ? row.email : s.testTo, subject: m.subject, text: m.text, html: m.html, live: s.live }); };
+    var how = s.live ? sendOnce_('paynudge', row.key + '|' + (row.last || 'first'), send, function (day) { logPut_(PAY_NUDGES_PROP, row.key, day); }) : send();
     if (!how.ok) return fail(how.error);
     var at = dayOf_(new Date());
     if (s.live) noteOnBoardCopy_(row.company, 'Last follow-up', at + ' Payment reminder');

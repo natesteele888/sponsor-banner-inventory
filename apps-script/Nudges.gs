@@ -98,10 +98,21 @@ function currentNudgeRound_(today) {
   return { current: cur, next: next, rounds: r };
 }
 
+// { round date: { sponsor key: { how, at } } }. Each sponsor's round is an
+// entry of its own, "<date>|<key>" (LogStore.gs); the old single property has
+// whole rounds under their date. A skip taken back is kept as "undo".
 function nudgeLog_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(NUDGES_PROP) || '{}'); } catch (e) { return {}; }
+  var raw = logLoad_(NUDGES_PROP), out = {};
+  Object.keys(raw).forEach(function (k) { if (k.indexOf('|') < 0) out[k] = raw[k] || {}; });
+  Object.keys(raw).forEach(function (k) {
+    var i = k.indexOf('|');
+    if (i < 0) return;
+    var day = out[k.slice(0, i)] = out[k.slice(0, i)] || {}, key = k.slice(i + 1);
+    if (raw[k].how === 'undo') delete day[key]; else day[key] = raw[k];
+  });
+  return out;
 }
-function saveNudgeLog_(log) { PropertiesService.getScriptProperties().setProperty(NUDGES_PROP, JSON.stringify(log)); }
+function nudgePut_(date, key, entry) { logPut_(NUDGES_PROP, date + '|' + key, entry); }
 
 // Rounds a board member started by hand: { 'yyyy-mm-dd': { by, at } }.
 var NUDGES_ON_PROP = 'NUDGES_ON_' + SEASON;
@@ -220,6 +231,7 @@ function nudgePreview(data) {
 
 // One tap from a board member sends one follow-up. Never called on a schedule.
 function nudgeSend(data) {
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can send follow-ups.');
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var s = nudgeSettings_(), r = currentNudgeRound_();
   if (!r.current) return fail('No follow-up round has started yet.');
@@ -236,10 +248,11 @@ function nudgeSend(data) {
     var ed = editedNudge_(data);
     if (ed && ed.error) return fail(ed.error);
     if (ed) m = { subject: ed.subject, text: ed.text, html: nudgeHtml_(ed.text, true) };
-    var how = leagueSend_({ kind: 'followup', company: row.company, to: s.live ? row.email : s.testTo, subject: m.subject, text: m.text, html: m.html, live: s.live });
+    var send = function () { return leagueSend_({ kind: 'followup', company: row.company, to: s.live ? row.email : s.testTo, subject: m.subject, text: m.text, html: m.html, live: s.live }); };
+    var how = s.live ? sendOnce_('nudge', r.current.date + '|' + row.key, send, function (day) { nudgePut_(r.current.date, row.key, { how: 'sent', at: day }); }) : send();
     if (!how.ok) return fail(how.error);
     var at = dayOf_(new Date());
-    if (s.live) { var log = nudgeLog_(); log[r.current.date] = log[r.current.date] || {}; log[r.current.date][row.key] = { how: 'sent', at: at }; saveNudgeLog_(log); noteOnBoardCopy_(row.company, 'Last follow-up', at + ' ' + r.current.label); }
+    if (s.live) noteOnBoardCopy_(row.company, 'Last follow-up', at + ' ' + r.current.label);
     return ok({ message: s.live ? 'Follow-up sent to ' + row.email + '.' : 'Test follow-up sent to the test address. The row stays ready.', status: s.live ? 'sent' : 'ready', at: at });
   } finally {
     lock.releaseLock();
@@ -264,10 +277,11 @@ function nudgeRound(data) {
 
 // Skip a sponsor this round, or undo a skip.
 function nudgeMark(data) {
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can change follow-ups.');
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var r = currentNudgeRound_();
   if (!r.current) return fail('No follow-up round has started yet.');
-  var key = String(data.key || ''), log = nudgeLog_(), day = log[r.current.date] = log[r.current.date] || {};
+  var key = String(data.key || ''), day = nudgeLog_()[r.current.date] || {};
   if (data.how === 'personal') {
     // The board member sent it from their own email; this only records it.
     var s = nudgeSettings_();
@@ -277,18 +291,16 @@ function nudgeMark(data) {
     if (row.status !== 'ready') return fail('This one was already ' + (row.status === 'sent' ? 'sent' : 'skipped') + ' this round.');
     if (!s.live) return ok({ message: 'Test mode: noted, and the row stays ready.', status: 'ready' });
     var at = dayOf_(new Date()), by = WHO && WHO.email ? String(WHO.email) : '';
-    day[key] = { how: 'sent', at: at, by: by, voice: 'personal' };
-    saveNudgeLog_(log);
+    nudgePut_(r.current.date, key, { how: 'sent', at: at, by: by, voice: 'personal' });
     noteOnBoardCopy_(row.company, 'Last follow-up', at + ' ' + r.current.label + ' (personal' + (by ? ', ' + by : '') + ')');
     return ok({ message: 'Marked as sent from your email.', status: 'sent', at: at });
   }
   if (data.how === 'undo') {
     if (day[key] && day[key].how === 'sent') return fail('A sent follow-up stays marked sent.');
-    delete day[key];
+    nudgePut_(r.current.date, key, { how: 'undo' });
   } else if (data.how === 'skip') {
     if (!findNudgeRow_(r.current, key)) return fail('That sponsor no longer fits this follow-up. Refresh.');
-    day[key] = { how: 'skip', at: dayOf_(new Date()) };
+    nudgePut_(r.current.date, key, { how: 'skip', at: dayOf_(new Date()) });
   } else return fail('Unknown choice.');
-  saveNudgeLog_(log);
   return ok({ message: 'Saved.' });
 }
