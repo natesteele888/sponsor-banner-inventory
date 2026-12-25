@@ -33,6 +33,11 @@ jerseys, plaques) are listed under the sponsors.
   key, company, division, team, note, imageFileId (team page logo), updatedAt. (Not a Sheet tab: Google
   refused to let the web app add one to the data Sheet.) Other apps get them
   through `sponsorSheet`, which already folds them into each sponsor's team.
+- **What they asked for:** `sponsorSheet` also sends `asks` (company, the
+  "Sponsoring" answer and the jersey name, from the sign-up tab and the info
+  packets) so the jersey order knows whose team a sponsor wants, and
+  `lostPicks` (a team picked under a company name that's no longer on the
+  sheet). No contacts, comments or files.
 - **Banner-level sponsors ($500+) and their banner plan:** tab
   `<season> Banners` of the same private Sheet (see 2027-sponsor-intake.md).
 - **How another app reads it:** POST to the Apps Script `/exec` address in
