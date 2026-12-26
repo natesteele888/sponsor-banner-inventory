@@ -7,6 +7,8 @@
   --ink: #141A2B; --ink2: #4a5068; --ink3: #6b7088;
   --line: #E3E6EE; --bg: #F4F6FA; --card: #ffffff; --panel: #F6F7FB; --field: #ffffff;
   --blue: #2E52E8; --blue-bg: #EAF0FF;
+  /* Filled buttons and picked chips: royal blue with white text in both modes. */
+  --fill: #2E52E8; --fill-hover: #2546CC;
   --gold: #B97A06; --gold-bg: #FFF7E3;
   --red: #C62F25;
   --green: #1B7A4E; --green-bg: #E3F4EA;
@@ -58,7 +60,7 @@ body {
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand a { display: flex; }
 .brand .logo { height: 40px; width: auto; max-width: 98px; flex: 0 0 auto; mix-blend-mode: screen; filter: drop-shadow(0 2px 8px rgba(26,86,219,.45)); }
-.topbar h1 { font: 600 24px/1.15 'DM Sans', sans-serif; color: #fff; margin: 0; }
+.topbar h1 { font: 400 30px/1 'Bebas Neue', Impact, 'Arial Narrow', sans-serif; letter-spacing: .5px; color: #fff; margin: 0; }
 .topbar h1 span { color: #9FB3E6; }
 .top .sub { font-size: 13px; color: #C9D2E8; margin-top: 2px; }
 .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -72,7 +74,7 @@ body {
 .hbtn.theme { padding: 0 11px; font-size: 16px; cursor: pointer; font-family: inherit; }
 @media (max-width: 640px) {
   .top { padding: 12px; gap: 10px; border-radius: 12px; }
-  .topbar h1 { font-size: 20px; }
+  .topbar h1 { font-size: 24px; }
   .top .sub { font-size: 12.5px; }
   .brand .logo { height: 34px; max-width: 84px; }
   /* Phone: the Dashboard button stays small at the right instead of taking its own row. */
@@ -87,14 +89,17 @@ body {
   .banner-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .banner-list > :not(li) { grid-column: 1 / -1; }
 }
-.tabs { display: flex; gap: 6px; padding: 12px 0 2px; }
+.tabs { display: flex; gap: 4px; margin: 12px 0 2px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .tab-btn {
-  flex: 0 0 auto; min-height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line);
-  background: var(--card); color: var(--ink2); font: 600 14px 'DM Sans', sans-serif; cursor: pointer; transition: background .15s, color .15s;
+  flex: 0 0 auto; min-height: 36px; padding: 0 16px; border-radius: 9px; border: 0;
+  background: none; color: var(--ink2); font: 700 13.5px 'DM Sans', sans-serif; cursor: pointer; transition: background .15s, color .15s;
 }
 .tab-btn:hover { background: var(--panel); color: var(--ink); }
-.tab-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.tab-btn.active { background: var(--blue-bg); color: var(--blue); }
+/* Tabs share a class name with the fold-open boxes, which have their own edges. */
+.tabs .tab-btn.sp-tab { border: 0; border-radius: 9px; padding: 0 16px; }
+.tabs .tab-btn.sp-tab:not(.active) { background: none; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 main { position: relative; z-index: 1; padding: 14px 16px 32px; max-width: 1040px; margin: 0 auto; }
 /* Views use the header's full width, so nothing sits in a narrow column on a wide screen. */
@@ -103,7 +108,7 @@ main { position: relative; z-index: 1; padding: 14px 16px 32px; max-width: 1040p
 
 .toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 #search {
-  width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+  width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line);
   background: var(--card); color: var(--ink); font-size: 15px; font-family: 'DM Sans', sans-serif;
 }
 #search::placeholder { color: var(--ink2); }
@@ -199,7 +204,7 @@ main { position: relative; z-index: 1; padding: 14px 16px 32px; max-width: 1040p
 label.row input[type=checkbox] { width: 20px; height: 20px; flex: none; margin: 0; }
 .field-grid label.full, .field-grid .full { grid-column: 1 / -1; }
 input[type=text], input[type=tel], input[type=email], input[type=search], input[type=file], textarea {
-  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+  padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line);
   background: var(--panel); color: var(--ink); font-size: 14px; width: 100%; font-family: 'DM Sans', sans-serif;
 }
 input::placeholder, textarea::placeholder { color: var(--ink2); }
@@ -209,15 +214,15 @@ input::placeholder, textarea::placeholder { color: var(--ink2); }
 .sheet-acts { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
 
 .btn {
-  padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  padding: 9px 16px; border-radius: 9px; font-size: 13px; font-weight: 600;
   cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--ink2);
   transition: all .18s; font-family: 'DM Sans', sans-serif; display: inline-flex; align-items: center; gap: 6px;
 }
 .btn:hover { background: var(--panel); color: var(--ink); }
 .btn.small { padding: 6px 12px; font-size: 12px; min-height: 36px; }
 .btn { background: var(--card); color: var(--ink); text-decoration: none; }
-.btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
-.btn.primary:hover { filter: brightness(1.07); }
+.btn.primary { background: var(--fill); color: #fff; border-color: var(--fill); }
+.btn.primary:hover { background: var(--fill-hover); border-color: var(--fill-hover); }
 
 .form { display: flex; flex-direction: column; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
 .form h2 {
@@ -241,14 +246,14 @@ input::placeholder, textarea::placeholder { color: var(--ink2); }
 .signin p { margin: 0; color: var(--ink2); }
 .signin form { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; text-align: left; }
 .signin label { color: var(--ink2); font-size: 13px; }
-.signin input { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+.signin input { padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
 .signin-msg { color: var(--red) !important; min-height: 20px; }
 .report-wrap { text-align: center; margin: 24px 0 8px; }
 .report-wrap .btn { min-height: 44px; }
 
 /* 2027 tab */
 select, input[type=url] {
-  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+  padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line);
   background: var(--panel); color: var(--ink); font-size: 14px; width: 100%; font-family: 'DM Sans', sans-serif;
   min-height: 38px;
 }
@@ -309,10 +314,10 @@ select, input[type=url] {
 .intake-main { max-width: 560px; }
 .intake-head { text-align: center; padding: 24px 0 8px; }
 .intake-head h1 { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 30px; letter-spacing: 1.5px; color: var(--ink); margin: 10px 0 6px; }
-.intake-head h1 .accent { color: var(--gold); }
+.intake-head h1 .accent { color: var(--blue); }
 .intake-head .hint { font-size: 15px; color: var(--ink); }
 .intake fieldset { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.intake legend { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 19px; letter-spacing: 1px; color: var(--gold); padding: 6px 0; }
+.intake legend { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 19px; letter-spacing: 1px; color: var(--blue); padding: 6px 0; }
 .intake small { text-transform: none; letter-spacing: normal; font-size: 12px; color: var(--ink2); font-weight: 400; }
 .intake .req { color: var(--gold); }
 .intake input, .intake select, .intake textarea { font-size: 16px; }
@@ -320,7 +325,7 @@ select, input[type=url] {
 
 /* ---------- Sponsors tab ---------- */
 #spSearch, #sp_division, #sp_team, #sp_note {
-  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+  padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line);
   background: var(--card); color: var(--ink); font-family: inherit; font-size: 14px;
 }
 #spSearch { width: 100%; }
@@ -396,16 +401,11 @@ select, input[type=url] {
 
 @media (max-width: 600px) {
   .topbar { padding: 10px 10px 0; }
-  .tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 0 -10px; padding: 10px 10px 2px; }
+  .tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 10px 0 2px; padding: 4px; }
   .tabs::-webkit-scrollbar { display: none; }
   main { padding: 12px 10px 32px; }
   .filters label { max-width: none; }
 }
-
-/* On the light blue of dark mode, dark text reads better than white. */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tab-btn.active,:root:not([data-theme="light"]) .btn.primary{ color: #0B1120; } }
-/* the same, when dark is chosen on a light device */
-:root[data-theme="dark"] .tab-btn.active,:root[data-theme="dark"] .btn.primary{ color: #0B1120; }
 
 
 /* Fields tab extras: unplaced banners, mark hung, the printed hang sheet. */
@@ -612,7 +612,7 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 /* Bigger by its frame, not by scaling, so its perk rows still line up with the others. */
 .lv-below { opacity: .5; }
 .lv-badge { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 4px 12px; border-radius: 999px; background: var(--green); color: var(--card); }
-.lv-badge-up { background: var(--blue); color: var(--card); }
+.lv-badge-up { background: var(--fill); color: #fff; }
 .lv-name { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 21px; letter-spacing: 1px; color: var(--ink); line-height: 1.1; }
 .lv-tag { font-size: 12px; color: var(--ink2); }
 .lv-price { font-size: 28px; font-weight: 700; color: var(--ink); line-height: 1.1; letter-spacing: -.5px; }
@@ -656,7 +656,7 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 .lv-perks { list-style: none; margin: 2px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
 .lv-perks li { font-size: 12px; color: var(--ink); padding-left: 21px; position: relative; line-height: 1.3; }
 .lv-perks li::before { position: absolute; left: 0; top: 0; width: 15px; height: 15px; border-radius: 50%; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-.lv-perks .lv-yes::before { content: "✓"; background: var(--blue); color: var(--card); }
+.lv-perks .lv-yes::before { content: "✓"; background: var(--fill); color: #fff; }
 .lv-paid .lv-perks .lv-yes::before { background: var(--green); color: var(--card); }
 .lv-perks .lv-no { color: var(--ink3); text-decoration: line-through; text-decoration-color: rgba(127,127,127,.6); }
 .lv-perks .lv-no::before { content: "–"; background: var(--panel); color: var(--ink3); }
@@ -672,7 +672,7 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 }
 /* A clear gap and a pointer between the levels and the form, so nobody stops at the levels. */
 .greet-co { font-size: calc(1em + 2px); font-weight: 700; color: var(--ink); }
-.lv-next { margin: 22px auto 6px; width: fit-content; max-width: 100%; text-align: center; font-family: 'Bebas Neue', Impact, sans-serif; font-size: 20px; letter-spacing: 1px; color: var(--gold); background: var(--gold-bg); border: 1px solid var(--gold); border-radius: 999px; padding: 6px 18px; }
+.lv-next { margin: 22px auto 6px; width: fit-content; max-width: 100%; text-align: center; font-family: 'Bebas Neue', Impact, sans-serif; font-size: 20px; letter-spacing: 1px; color: var(--blue); background: var(--blue-bg); border: 1px solid var(--blue); border-radius: 999px; padding: 6px 18px; }
 #levels { margin-bottom: 14px; }
 .lv-note { font-size: 14px; color: var(--gold); margin: 0; }
 .lv-for { font-size: 14px; font-weight: 600; color: var(--ink); margin: 0; }
@@ -701,10 +701,10 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
   .brand { gap: 8px; }
   .brand > div { min-width: 0; }
   .brand .logo { height: 28px; max-width: 68px; }
-  .topbar h1 { font-size: 18px; }
+  .topbar h1 { font-size: 22px; }
   .topbar h1 span { white-space: nowrap; }
   .bar .hbtn { padding: 0 9px; font-size: 12.5px; }
-  .tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 5px; overflow: visible; margin: 0; padding: 10px 0 2px; }
+  .tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; overflow: visible; margin: 10px 0 2px; padding: 4px; }
   .tab-btn { padding: 4px 4px; font-size: 12.5px; line-height: 1.15; white-space: normal; min-width: 0; }
 }
 /* The narrowest phones: the Dashboard button already goes home, so the logo steps aside. */
@@ -726,7 +726,7 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 #view-sponsors.sp-sub > :not(.sp-on):not(#spStatus):not(#spModeEmpty) { display: none !important; }
 /* Eight tabs: on a phone the bar scrolls sideways instead of squeezing them. */
 @media (max-width: 600px) {
-  .tabs { display: flex !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 0 -10px !important; padding: 10px 10px 2px !important; scroll-snap-type: x proximity; }
+  .tabs { display: flex !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 10px 0 2px !important; padding: 4px !important; scroll-snap-type: x proximity; }
   .tab-btn { flex: 0 0 auto !important; white-space: nowrap !important; padding: 0 12px !important; min-height: 38px; scroll-snap-align: start; }
 }
 /* A paid sponsor's receipt on its card. */
@@ -747,7 +747,7 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 .sp-quick-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .sp-quick-btns .sp-q { min-height: 56px; font-size: 15px; font-weight: 700; justify-content: center; gap: 6px; }
 .sp-quick-btns .sp-q span { font-size: 18px; }
-.sp-quick-btns .sp-q[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.sp-quick-btns .sp-q[aria-pressed="true"] { background: var(--fill); border-color: var(--fill); color: #fff; }
 /* On a phone (Nate, Nov 22): the three buttons sit as one row of compact
    pills, a second layer right under the tabs, in a lighter blue so they read
    apart from the tabs above. Banners' three-page switch matches. */
@@ -757,7 +757,7 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
   .sp-quick-btns .sp-q { min-height: 36px; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 700; gap: 4px;
     background: var(--blue-bg); border-color: transparent; color: var(--blue); white-space: nowrap; }
   .sp-quick-btns .sp-q span { font-size: 14px; }
-  .sp-quick-btns .sp-q[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .sp-quick-btns .sp-q[aria-pressed="true"] { background: var(--fill); border-color: var(--fill); color: #fff; }
   .banner-switch { margin: 2px 0 12px; }
 }
 @media (max-width: 360px) { .sp-quick-btns .sp-q { font-size: 12px; padding: 0 4px; } .sp-quick-btns .sp-q span { display: none; } }
@@ -846,11 +846,10 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 .sp-note-full { white-space: pre-line; margin-top: 4px; color: var(--ink2); overflow-wrap: anywhere; }
 
 /* What's waiting on a tab: a blue circle with a white number (Nate, Nov 21).
-   The same blue in light and dark, ringed in white on the selected tab. */
+   The same blue in light and dark. */
 .tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
   margin-left: 6px; border-radius: 10px; background: #2E52E8; color: #fff; font: 700 12px 'DM Sans', sans-serif;
   line-height: 1; vertical-align: 1px; box-sizing: border-box; font-variant-numeric: tabular-nums; }
-.tab-btn.active .tab-badge { box-shadow: 0 0 0 2px #fff; }
 /* Inside Banners: 2027 banners, all banner stock and fields, one tap each. */
 .banner-switch { margin: 0 0 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 640px) { .banner-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -871,13 +870,13 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 .bc-form { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px 4px; margin: 8px 0 10px; background: var(--card); }
 .bc-q { margin: 6px 0 6px; font-weight: 700; color: var(--ink); }
 .bc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.bc-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.bc-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .bc-chip span { font-weight: 400; color: var(--ink2); font-size: 13px; }
-.bc-chip[aria-pressed="true"] { border-color: var(--blue); background: var(--blue); color: #fff; }
+.bc-chip[aria-pressed="true"] { border-color: var(--fill); background: var(--fill); color: #fff; }
 .bc-chip[aria-pressed="true"] span { color: rgba(255,255,255,.85); }
 .bc-chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .bc-field { display: block; margin: 2px 0 10px; font-size: 13px; color: var(--ink2); }
-.bc-field input { display: block; margin-top: 4px; max-width: 220px; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 16px; min-height: 38px; }
+.bc-field input { display: block; margin-top: 4px; max-width: 220px; width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 16px; min-height: 38px; }
 .bc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
 .st-q { flex: 0 0 110px; font-size: 14px; color: var(--ink2); }
 .st-a { flex: 1 1 140px; font-size: 15.5px; }
@@ -924,7 +923,7 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 .sp-stage-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; margin-bottom: -1px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; cursor: pointer; scroll-snap-align: start; }
 .sp-stage-tab .sp-sec-n { font-size: 12px; padding: 0 7px; letter-spacing: 0; }
 .sp-stage-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--blue); }
-.sp-stage-tab[aria-selected="true"] .sp-sec-n { background: var(--blue); color: #fff; }
+.sp-stage-tab[aria-selected="true"] .sp-sec-n { background: var(--fill); color: #fff; }
 .sp-stage-tab:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; border-radius: 6px 6px 0 0; }
 .sp-sec[hidden], .sp-subsec[hidden] { display: none; }
 #spList .season-card[hidden] { display: none; }
@@ -937,9 +936,9 @@ body.no-dash a[href^="https://lybs-dashboard.web.app"] { pointer-events: none; c
 /* Outreach's own tabs: First emails / Follow-ups (Nate, Nov 30). */
 #view-sponsors .sp-subhide { display: none !important; }
 .sp-subtabs { display: flex; gap: 6px; margin: 0 0 12px; }
-.sp-subtab { flex: 1; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: inherit; font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.sp-subtab.on { background: var(--blue); border-color: transparent; color: var(--card); }
-.sp-subtab.on .tab-badge { background: var(--card); color: var(--blue); }
+.sp-subtab { flex: 1; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: inherit; font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.sp-subtab.on { background: var(--fill); border-color: transparent; color: #fff; }
+.sp-subtab.on .tab-badge { background: #fff; color: #2E52E8; }
 /* Said yes, not paid: when, and where the reminder stands. */
 .sp-pay-next { font-size: 13px; margin-top: 2px; }
 .sp-pay-next.ready { color: var(--gold); font-weight: 600; }
@@ -1030,7 +1029,7 @@ body.pp-open { overflow: hidden; }
 .pp { position: fixed; inset: 0; z-index: 50; background: rgba(4,10,24,.72); display: flex; align-items: center; justify-content: center; padding: 12px; }
 .pp.hidden { display: none; }
 .pp-box { background: var(--card); color: var(--ink); width: min(560px, 100%); max-height: 92vh; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.45); border: 1px solid var(--line); }
-.pp-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--blue); color: #fff; }
+.pp-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--fill); color: #fff; }
 .pp-bar b { font-size: 17px; }
 .pp-bar > span:not(.pp-steps) { font-size: 13px; opacity: .9; }
 .pp-steps { display: flex; gap: 5px; margin-left: auto; }
@@ -1045,7 +1044,7 @@ body.pp-open { overflow: hidden; }
 .pp-opt b { display: block; font-size: 17px; margin-bottom: 2px; }
 .pp-opt span { font-size: 14px; color: var(--ink2); }
 .pp-opt:hover, .pp-opt:focus-visible { border-color: var(--blue); }
-.pp-opt.main { background: var(--blue); border-color: var(--blue); color: #fff; padding: 18px 16px; }
+.pp-opt.main { background: var(--fill); border-color: var(--fill); color: #fff; padding: 18px 16px; }
 .pp-opt.main b { font-size: 19px; }
 .pp-opt.main span { color: rgba(255,255,255,.88); }
 .pp-env { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; }
@@ -1087,14 +1086,14 @@ button.st-chip.sp-fb { cursor: pointer; font-family: inherit; }
 #spCallouts .co-row.open .co-who { color: var(--ink2); }
 #spCallouts .co-row.donerow { opacity: .85; }
 #spCallouts .co-edit { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; border-top: 1px solid var(--line); margin-top: 4px; cursor: default; }
-#spCallouts .co-edit input[type=date] { min-height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); padding: 0 8px; font: inherit; }
+#spCallouts .co-edit input[type=date] { min-height: 36px; border-radius: 9px; border: 1px solid var(--line); background: var(--field); color: var(--ink); padding: 0 8px; font: inherit; }
 #spCallouts .co-edit label { font-size: 13px; display: flex; gap: 6px; align-items: center; }
 #spCallouts .co-edit .rc-msg { flex-basis: 100%; }
 #spCallouts .co-group { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 #spCallouts .co-group p { margin: 0 0 4px; color: var(--ink3); font-size: 12.5px; }
 #spCallouts .co-view { display: flex; gap: 6px; margin: 0 0 10px; }
-#spCallouts .co-view button { flex: 1; min-height: 38px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-#spCallouts .co-view button.on { background: var(--blue); border-color: transparent; color: #fff; }
+#spCallouts .co-view button { flex: 1; min-height: 38px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+#spCallouts .co-view button.on { background: var(--fill); border-color: transparent; color: #fff; }
 #spCallouts .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 2px; }
 #spCallouts .cal-head .co-h { margin: 0; }
 #spCallouts .cal-head .btn { min-width: 42px; font-size: 18px; }
