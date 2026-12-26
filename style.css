@@ -4,15 +4,15 @@
    only for status. */
 :root {
   --navy: #0a1628; --navy2: #16294f;
-  --ink: #141A2B; --ink2: #4a5068; --ink3: #6b7088;
+  --ink: #141A2B; --ink2: #4a5068; --ink3: #626880;
   --line: #E3E6EE; --bg: #F4F6FA; --card: #ffffff; --panel: #F6F7FB; --field: #ffffff;
   --blue: #2E52E8; --blue-bg: #EAF0FF;
   /* Filled buttons and picked chips: royal blue with white text in both modes. */
   --fill: #2E52E8; --fill-hover: #2546CC;
-  --gold: #B97A06; --gold-bg: #FFF7E3;
-  --red: #C62F25;
+  --gold: #8F5A00; --gold-bg: #FFF3D6;
+  --red: #B92A21;
   --green: #1B7A4E; --green-bg: #E3F4EA;
-  --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+  --shadow: none;
   /* The field drawings keep their own colors in both modes. */
   --dot: #A9B8F5; --dot-hung: #5BD49A; --dot-mine: #F2B544;
   color-scheme: light dark;
@@ -20,25 +20,25 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]){
     --navy: #0d1830; --navy2: #1b2d55;
-    --ink: #E9EDF6; --ink2: #B3BBCE; --ink3: #8A93AA;
+    --ink: #E9EDF6; --ink2: #B3BBCE; --ink3: #97A0B8;
     --line: #283350; --bg: #0B1120; --card: #131B2E; --panel: #19223A; --field: #0F1628;
-    --blue: #7C9BFF; --blue-bg: rgba(124,155,255,.14);
+    --blue: #8FAAFF; --blue-bg: rgba(124,155,255,.14);
     --gold: #F2B544; --gold-bg: rgba(242,181,68,.10);
     --red: #FF8A80;
     --green: #5BD49A; --green-bg: rgba(76,208,142,.15);
-    --shadow: 0 1px 2px rgba(0,0,0,.4);
+    --shadow: none;
   }
 }
 /* the same, when dark is chosen on a light device */
 :root[data-theme="dark"]{
   --navy: #0d1830; --navy2: #1b2d55;
-  --ink: #E9EDF6; --ink2: #B3BBCE; --ink3: #8A93AA;
+  --ink: #E9EDF6; --ink2: #B3BBCE; --ink3: #97A0B8;
   --line: #283350; --bg: #0B1120; --card: #131B2E; --panel: #19223A; --field: #0F1628;
-  --blue: #7C9BFF; --blue-bg: rgba(124,155,255,.14);
+  --blue: #8FAAFF; --blue-bg: rgba(124,155,255,.14);
   --gold: #F2B544; --gold-bg: rgba(242,181,68,.10);
   --red: #FF8A80;
   --green: #5BD49A; --green-bg: rgba(76,208,142,.15);
-  --shadow: 0 1px 2px rgba(0,0,0,.4);
+  --shadow: none;
 }
 
 
@@ -54,35 +54,34 @@ body {
 
 /* ---------- header and tabs, like Uniforms 2027 ---------- */
 .topbar { position: relative; z-index: 2; max-width: 1040px; margin: 0 auto; padding: 16px 16px 0; }
-/* The Dashboard's banner, number for number (lybs-reporting docs/shared-style.md):
-   logo left on a computer, logo centered on top on a phone. */
-.top { display: flex; justify-content: space-between; align-items: center; gap: 16px;
-  background: linear-gradient(135deg, var(--navy) 0%, var(--navy2) 100%); color: #fff;
-  border-radius: 14px; padding: 16px 18px; min-height: 86px; box-shadow: var(--shadow); }
-.brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
+/* The slim title line every LYBS page has (lybs-reporting docs/shared-style.md, version 2):
+   back to the Dashboard, the logo and the name on the left, the sun or moon on the right. */
+.top { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 9px 12px; border-radius: 16px;
+  background: linear-gradient(135deg, var(--navy) 0%, var(--navy2) 100%); color: #fff; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 auto; order: 2; }
 .brand a { display: flex; flex: none; }
-.brand .logo { height: 54px; width: auto; flex: 0 0 auto; mix-blend-mode: screen; filter: drop-shadow(0 2px 10px rgba(26,86,219,.45)); }
-.topbar h1 { font: 400 34px/1 'Bebas Neue', Impact, 'Arial Narrow', sans-serif; letter-spacing: .6px; color: #fff; margin: 0; }
+.brand > div { min-width: 0; }
+.brand .logo { height: 36px; width: auto; flex: 0 0 auto; mix-blend-mode: screen; filter: drop-shadow(0 2px 10px rgba(26,86,219,.45)); }
+.topbar h1 { font: 400 26px/28px 'Bebas Neue', Impact, 'Arial Narrow', sans-serif; letter-spacing: .4px; color: #fff; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar h1 span { color: #9FB3E6; }
-.top .sub { font-size: 13px; line-height: 1.35; color: #C9D2E8; margin-top: 3px; }
-.bar { display: flex; gap: 8px; align-items: center; flex: none; }
-.hbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 13px;
-  border-radius: 9px; font: 600 13px/1 'DM Sans', sans-serif; text-decoration: none; white-space: nowrap;
-  border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08); color: #fff; }
-.hbtn:hover { background: rgba(255,255,255,.16); }
-.hbtn:focus-visible { outline: 2px solid #9FB3E6; outline-offset: 2px; }
-.hbtn.home { background: #fff; border-color: #fff; color: #0a1628; }
-.hbtn.home:hover { background: #E7ECF8; }
-.hbtn.theme { padding: 0 10px; font-size: 15px; cursor: pointer; font-family: inherit; }
+.top .sub { font-size: 13px; line-height: 17px; color: #C9D2E8; margin-top: 0; }
+.bar { display: contents; }
+.hbtn { position: relative; order: 3; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0;
+  border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.12); color: #fff; font-size: 15px; cursor: pointer; text-decoration: none; }
+.hbtn::before { content: ''; position: absolute; inset: -5px; }   /* 44px to tap */
+.hbtn:hover { background: rgba(255,255,255,.2); }
+.hbtn:focus-visible { outline: 2px solid #B9C8F2; outline-offset: 2px; }
+/* The arrow; its words are for screen readers. */
+.hbtn.home { order: 1; font-size: 0; }
+.hbtn.home::after { content: ''; width: 9px; height: 9px; margin-left: 4px; border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(45deg); }
 @media (max-width: 860px) {
-  .top { flex-direction: column; justify-content: center; gap: 9px; padding: 12px; min-height: 0; }
-  .brand { flex-direction: column; gap: 4px; text-align: center; }
-  .brand .logo { height: 47px; }
-  .topbar h1 { font-size: 20px; white-space: nowrap; }
+  .topbar { padding: 8px 12px 0; }
+  .top { min-height: 46px; padding: 5px 8px 5px 10px; gap: 8px; }
+  .brand { gap: 8px; }
+  .brand .logo { height: 28px; }
+  .topbar h1 { font-size: 22px; line-height: 24px; }
   .top .sub { display: none; }
-  .bar { gap: 6px; }
-  .bar .hbtn { min-height: 34px; padding: 0 11px; font-size: 12px; }
-  .bar .hbtn.theme { padding: 0 9px; font-size: 14px; }
+  main { padding: 8px 12px 32px; }
 }
 /* Wide screens: cards two to a row. */
 @media (min-width: 900px) {
@@ -314,13 +313,13 @@ select, input[type=url] {
 .intake-main { max-width: 560px; padding-top: 16px; }
 @media (max-width: 640px) { .intake-main { padding: 10px 12px 32px; } }
 .intake-head { text-align: center; padding: 0 0 8px; }
-/* The same navy banner the board's apps have, logo on top. */
-.intake-head .banner { display: flex; align-items: center; gap: 16px; padding: 16px 18px; min-height: 86px; margin: 0 0 14px;
-  border-radius: 14px; background: linear-gradient(135deg, var(--navy) 0%, var(--navy2) 100%); box-shadow: var(--shadow); }
-.intake-head .banner .signin-logo { height: 54px; margin: 0; mix-blend-mode: screen; filter: drop-shadow(0 2px 10px rgba(26,86,219,.45)); }
-.intake-head h1 { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 34px; line-height: 1; letter-spacing: .6px; color: #fff; margin: 0; }
+/* The same slim title line the board's apps have. */
+.intake-head .banner { display: flex; align-items: center; gap: 12px; padding: 9px 16px; min-height: 58px; margin: 0 0 14px; text-align: left;
+  border-radius: 16px; background: linear-gradient(135deg, var(--navy) 0%, var(--navy2) 100%); }
+.intake-head .banner .signin-logo { height: 36px; margin: 0; mix-blend-mode: screen; filter: drop-shadow(0 2px 10px rgba(26,86,219,.45)); }
+.intake-head h1 { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 26px; line-height: 28px; letter-spacing: .4px; color: #fff; margin: 0; }
 .intake-head h1 .accent { color: #9FB3E6; }
-@media (max-width: 640px) { .intake-head .banner { flex-direction: column; justify-content: center; gap: 4px; padding: 12px; min-height: 0; } .intake-head .banner .signin-logo { height: 47px; } .intake-head h1 { font-size: 20px; } }
+@media (max-width: 640px) { .intake-head .banner { gap: 8px; padding: 5px 11px; min-height: 46px; } .intake-head .banner .signin-logo { height: 28px; } .intake-head h1 { font-size: 22px; line-height: 24px; } }
 .intake-head .hint { font-size: 15px; color: var(--ink); }
 .intake fieldset { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .intake legend { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 19px; letter-spacing: 1px; color: var(--blue); padding: 6px 0; }
@@ -1179,4 +1178,45 @@ button.st-chip.sp-fb { cursor: pointer; font-family: inherit; }
 @media (min-width: 900px) {
   .mine-row { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr) auto; }
   .mine-act { grid-row: auto; grid-column: auto; }
+}
+
+/* ---------- the look, version 2 (lybs-reporting docs/shared-style.md, Dec 26 2026) ----------
+   Views as one row of pills, pill buttons with one blue one, calm cards with a line and no
+   shadow, the stages as one soft switch, sheets with 22px corners. */
+.btn, .btn.small { border-radius: 24px; }
+.signin .btn { justify-content: center; min-height: 44px; }
+.tabs { display: flex !important; gap: 8px; margin: 8px 0 0 !important; padding: 3px 0 !important; background: none; border: 0; border-radius: 0; overflow-x: auto !important; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs .tab-btn, .tabs .tab-btn.sp-tab, .tabs .tab-btn.sp-tab:not(.active) { position: relative; flex: 1 0 auto !important; min-height: 38px; padding: 0 14px !important; border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--ink); font: 600 14px 'DM Sans', sans-serif; white-space: nowrap; }
+.tabs .tab-btn::before { content: ''; position: absolute; inset: -3px 0; }
+.tabs .tab-btn.active, .tabs .tab-btn.sp-tab.active { background: #2E52E8; border-color: #2E52E8; color: #fff; font-weight: 700; }
+.tabs .tab-btn.active .tab-badge { background: #fff; color: #2443C8; }
+@media (min-width: 861px) { .tabs .tab-btn, .tabs .tab-btn.sp-tab, .tabs .tab-btn.sp-tab:not(.active) { flex: 0 0 auto !important; padding: 0 20px !important; } }
+.banner-card, .rcpt, .form, .season-order, .sp-reports, .season-summary .stat, .yoy, .fdiag, .fcard, .sp-quick-panel { border-radius: 14px; box-shadow: none; }
+.season-summary .stat { display: flex; flex-direction: column; justify-content: center; min-height: 62px; padding: 7px 14px; text-align: left; }
+.season-summary .stat b { line-height: 30px; letter-spacing: .3px; }
+.season-summary .stat span { font-size: 13px; line-height: 16px; }
+.sp-reports { margin-bottom: 8px; }
+.sp-reports > summary { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 58px; padding: 7px 38px 7px 16px; list-style: none; font: 600 15.5px/20px 'DM Sans', sans-serif; }
+.sp-reports > summary::-webkit-details-marker { display: none; }
+.sp-reports > summary .hint { margin: 0; font-size: 13px; line-height: 18px; }
+.sp-reports > summary::after { content: ''; position: absolute; right: 17px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink3); border-width: 0 1.6px 1.6px 0; transform: rotate(-45deg); }
+.sp-reports[open] > summary::after { margin-top: -6px; transform: rotate(45deg); }
+.sp-stage-tabs, .sp-subtabs { gap: 0; padding: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; }
+.sp-stage-tab, .sp-subtab { flex: 1 0 auto; justify-content: center; min-height: 40px; margin: 0; padding: 0 12px; border: 0; border-radius: 20px; background: none; color: var(--ink2); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.sp-stage-tab[aria-selected="true"], .sp-subtab[aria-selected="true"] { border: 0; background: var(--blue-bg); color: var(--blue); }
+.sp-stage-tab:focus-visible { border-radius: 20px; }
+.bc-chip { border-radius: 19px; }
+#spCallouts .co-view { gap: 0; padding: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; }
+#spCallouts .co-view button { min-height: 40px; border: 0; border-radius: 20px; background: none; color: var(--ink2); }
+#spCallouts .co-view button.on { background: var(--blue-bg); color: var(--blue); }
+.scrim, #spCallouts .co-shade { background: rgba(5,9,20,.62); }
+.sheet, #spCallouts .co-sheet { border-radius: 22px 22px 0 0; box-shadow: none; }
+.sheet-top .btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
+@media (max-width: 600px) {
+  #view-sponsors .toolbar .filters label { flex: 1 1 0; min-width: 98px; }
+  #view-sponsors .toolbar .filters select { width: 100%; }
+  .banner-switch.sp-quick-btns { gap: 0; padding: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; }
+  .banner-switch.sp-quick-btns .sp-q { min-height: 40px; border: 0; background: none; color: var(--ink2); }
+  .banner-switch.sp-quick-btns .sp-q[aria-pressed="true"] { background: var(--blue-bg); color: var(--blue); }
 }

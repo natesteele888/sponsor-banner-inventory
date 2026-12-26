@@ -24,6 +24,10 @@
   var root = document.documentElement;
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
+  var LINE = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var MOON = LINE + '<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>';
+  var SUN = LINE + '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>';
+
   function saved() {
     try { var v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : ''; } catch (e) { return ''; }
   }
@@ -35,7 +39,9 @@
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
       var label = theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
-      b.textContent = theme === 'light' ? '☀️' : '🌙';
+      // data-lybs-theme-toggle="line": a line drawing, for the round header buttons.
+      if (b.getAttribute('data-lybs-theme-toggle') === 'line') b.innerHTML = theme === 'light' ? SUN : MOON;
+      else b.textContent = theme === 'light' ? '☀️' : '🌙';
       b.setAttribute('aria-label', label);
       b.title = label;
     }
@@ -76,5 +82,5 @@
   function paintNow() { paintButtons(current()); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paintNow); else paintNow();
 
-  window.lybsTheme = { current: current, set: set, toggle: toggle, paint: paintNow };
+  window.lybsTheme = { current: current, set: set, toggle: toggle, paint: paintNow, icon: function () { return current() === 'light' ? SUN : MOON; } };
 })();
