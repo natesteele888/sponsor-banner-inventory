@@ -44,12 +44,12 @@ t('a saved spot reads back; anything else is ignored', () => {
 // the backend rule
 const src = fs.readFileSync(__dirname + '/../apps-script/Season.gs', 'utf8');
 const body = src.match(/function findSeasonRow_[\s\S]*?\n\}\n/)[0] + src.match(/function seasonSpot[\s\S]*?\n\}\n/)[0];
-function backend(rows, locked) {
+function backend(rows, locked, notEditor) {
   const log = [];
-  const fn = new Function('underRateLimit', 'fail', 'ok', 'clean', 'LockService', 'readSeason_', 'writeFields_', 'SpreadsheetApp', body + '\nreturn seasonSpot;')(
+  const fn = new Function('underRateLimit', 'fail', 'ok', 'clean', 'lockOn_', 'lockOff_', 'canEditSponsors_', 'EDITORS_ONLY', 'SAVE_BUSY', 'readSeason_', 'writeFields_', body + '\nreturn seasonSpot;')(
     () => true, e => ({ ok: false, error: e }), o => Object.assign({ ok: true }, o), (v, n) => String(v == null ? '' : v).trim().slice(0, n),
-    { getScriptLock: () => ({ tryLock: () => { log.push('lock'); return !locked; }, releaseLock: () => log.push('unlock') }) },
-    () => ({ rows, header: [], sheet: {} }), (s, h, n, f) => { rows.find(r => r._row === n).spot = f.spot; log.push('write'); }, { flush: () => {} });
+    () => { log.push('lock'); return !locked; }, () => log.push('unlock'), () => !notEditor, 'editors only', 'busy',
+    () => ({ rows, header: [], sheet: {} }), (s, h, n, f) => { rows.find(r => r._row === n).spot = f.spot; log.push('write'); });
   return { fn, log };
 }
 const rows = () => [{ _row: 2, key: 'a', company: 'Sample A', spot: 'mcnally:12' }, { _row: 3, key: 'b', company: 'Sample B', spot: '' }];
@@ -64,5 +64,8 @@ t('backend: saves, moves, saves again and takes off', () => {
 t('backend: junk, an unknown sponsor and a busy lock are refused', () => {
   eq(backend(rows()).fn({ key: 'a', spot: '=IMPORTXML(1)' }).ok, false); eq(backend(rows()).fn({ key: 'zz', spot: 'mcnally:1' }).ok, false);
   const r = rows(); eq(backend(r, true).fn({ key: 'b', spot: 'mcnally:1' }).ok, false); eq(r[1].spot, '');
+});
+t('backend: only a sponsorship editor can place a banner', () => {
+  const r = rows(), b = backend(r, false, true); eq(b.fn({ key: 'b', spot: 'mcnally:1' }), { ok: false, error: 'editors only' }); eq(b.log, []); eq(r[1].spot, '');
 });
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

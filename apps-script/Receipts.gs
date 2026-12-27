@@ -12,7 +12,7 @@
  *   one email to the sponsor: the donation receipt plus the sponsor packet link
  *        │
  *        ▼
- *   RECEIPTS_<season> Script Property remembers it as sent, and the day
+ *   RECEIPTS_<season>__<sponsor> Script Property remembers it as sent, and the day
  *        │
  *        ▼
  *   a copy of that email goes in the "Sent Receipts <season>" Drive folder
@@ -65,14 +65,8 @@ function receiptSettings_() {
   return s;
 }
 
-function receiptLog_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(RECEIPTS_PROP) || '{}'); }
-  catch (e) { return {}; }
-}
-
-function saveReceiptLog_(log) {
-  PropertiesService.getScriptProperties().setProperty(RECEIPTS_PROP, JSON.stringify(log));
-}
+// { receiptKey: { how, at, thanked, ... } }, one property each (LogStore.gs).
+function receiptLog_() { return logLoad_(RECEIPTS_PROP); }
 
 // Same sponsor, same email, same amount: one receipt. A changed amount is a new one.
 function receiptKey_(r) {
@@ -402,8 +396,7 @@ function receiptSend(data) {
   var s = receiptSettings_();
   if (s.missing.length) return fail('Receipts are not set up yet: missing ' + s.missing.join(', ') + ' (Script Properties).');
   if (!s.live && !s.testTo) return fail('Receipts are in test mode with no test address set.');
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return fail('Someone else is sending one right now. Try again in a moment.');
+  if (!lockOn_(10000)) return fail('Someone else is sending one right now. Try again in a moment.');
   try {
     var r = findReceiptRow_(data.key);
     if (!r) return fail('That row is no longer marked paid with an email.');
@@ -417,16 +410,17 @@ function receiptSend(data) {
     catch (e) { return fail(e.message + ' Nothing was sent.'); }
     var pdf = receiptPdf_(r, s);
     // In test mode the CC is left off: a test only ever goes to the test address.
-    var how = leagueSend_({ kind: 'receipt', company: r.company, to: to, cc: s.live ? cc : '', editorCc: s.live ? cc : '', subject: m.subject, text: m.text, html: m.html, live: s.live, attachments: pdf ? [pdf] : null });
+    var send = function () { return leagueSend_({ kind: 'receipt', company: r.company, to: to, cc: s.live ? cc : '', editorCc: s.live ? cc : '', subject: m.subject, text: m.text, html: m.html, live: s.live, attachments: pdf ? [pdf] : null }); };
+    // Recorded before anything else, so a hiccup after it can't send a second one.
+    var how = s.live ? sendOnce_('receipt', r.key, send, function (day) { logPut_(RECEIPTS_PROP, r.key, { how: 'sent', at: day }); }) : send();
     if (!how.ok) return fail(how.error);
     saveReceiptCopy_(r, m, to + (s.live && cc ? ' (cc ' + cc + ')' : ''), s.live);
-    if (!r.ccCol) rememberReceiptCc_(r, cc);
-    var log = receiptLog_();
+    if (!r.ccCol) { try { rememberReceiptCc_(r, cc); } catch (e) { console.log('receipt cc: ' + e); } }
     var at = dayOf_(new Date());
-    if (s.live) { log[r.key] = { how: 'sent', at: at }; saveReceiptLog_(log); noteOnBoardCopy_(r.company, 'Receipt sent', at); }
+    if (s.live) noteOnBoardCopy_(r.company, 'Receipt sent', at);
     return ok({ message: s.live ? 'Receipt sent to ' + r.email + (cc ? ', CC ' + cc : '') + '.' : 'Test receipt sent to the test address' + (cc ? ' (the CC is left off tests)' : '') + '. The row stays ready.', status: s.live ? 'sent' : 'ready', at: at });
   } finally {
-    lock.releaseLock();
+    lockOff_();
   }
 }
 
@@ -471,16 +465,14 @@ function receiptMark(data) {
   if (how === 'undo') {
     var was = log[key];
     if (was && was.how === 'sent') return fail('A sent receipt stays marked sent.');
-    delete log[key];
-    saveReceiptLog_(log);
+    logPut_(RECEIPTS_PROP, key, null);
     if (was && was.elsewhere && was.company) noteOnBoardCopy_(was.company, 'Receipt sent', '');
     return ok({ message: 'Back in the queue.' });
   } else if (how === 'skip') {
     var r = findReceiptRow_(key);
     if (!r) return fail('That row is no longer marked paid with an email.');
     var at = dayOf_(new Date()), elsewhere = data.elsewhere === true;
-    log[key] = elsewhere ? { how: how, at: at, elsewhere: true, company: r.company } : { how: how, at: at };
-    saveReceiptLog_(log);
+    logPut_(RECEIPTS_PROP, key, elsewhere ? { how: how, at: at, elsewhere: true, company: r.company } : { how: how, at: at });
     if (elsewhere) noteOnBoardCopy_(r.company, 'Receipt sent', at);
     return ok({ message: elsewhere ? 'Marked as sent another way. Receipt sent on the sheet is ' + at + '.' : 'Marked not needed.' });
   }
@@ -529,30 +521,30 @@ function receiptThanksMark(data) {
     if (e.thanked) return ok({ message: 'Already marked sent on ' + e.thanked + '.' });
     e.thanked = dayOf_(new Date()); e.thankedElsewhere = true;
   }
-  saveReceiptLog_(log);
+  logPut_(RECEIPTS_PROP, key, e);
   return ok({ message: data.undo ? 'Packet back to not sent.' : 'Packet marked sent.' });
 }
 function receiptThanksSend(data) {
+  if (!canEditSponsors_()) return fail('Only the sponsorship editors can send this.');
   if (!thanksSendOn_()) return fail('This thank-you is preview only for now. Sending turns on once the new sponsor link is live.');
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return fail('Someone else is sending one right now. Try again in a moment.');
+  if (!lockOn_(10000)) return fail('Someone else is sending one right now. Try again in a moment.');
   try {
     var t = thanksSetup_(data);
     if (t.err) return fail(t.err);
     if (t.r.thanked) return fail('The thank-you already went on ' + t.r.thanked + '.');
     if (!t.s.live && !t.s.testTo) return fail('Receipts are in test mode with no test address set.');
     var to = t.s.live ? t.r.email : t.s.testTo;
-    var how = leagueSend_({ kind: 'receipt', company: t.r.company, to: to, cc: '', editorCc: '', subject: t.m.subject, text: t.m.text, html: t.m.html, live: t.s.live, attachments: null });
+    var send = function () { return leagueSend_({ kind: 'receipt', company: t.r.company, to: to, cc: '', editorCc: '', subject: t.m.subject, text: t.m.text, html: t.m.html, live: t.s.live, attachments: null }); };
+    var how = t.s.live ? sendOnce_('thanks', t.r.key, send, function (day) {
+      var e = receiptLog_()[t.r.key];
+      if (e) { e.thanked = day; logPut_(RECEIPTS_PROP, t.r.key, e); }
+    }) : send();
     if (!how.ok) return fail(how.error);
     var at = dayOf_(new Date());
-    if (t.s.live) {
-      var log = receiptLog_();
-      if (log[t.r.key]) { log[t.r.key].thanked = at; saveReceiptLog_(log); }
-    }
     return ok({ message: t.s.live ? 'Thank-you sent to ' + t.r.email + '.' : 'Test thank-you sent to the test address.', at: at, live: t.s.live });
   } finally {
-    lock.releaseLock();
+    lockOff_();
   }
 }
 
@@ -568,8 +560,8 @@ function receiptPing() {
   var to = firstEmail_(p.getProperty('RECEIPTS_PING_TO') || '') || Session.getEffectiveUser().getEmail();
   if (!to) return;
   try { roundPing_(to); } catch (e) { console.log('round reminder: ' + e); }
-  var pinged = {};
-  try { pinged = JSON.parse(p.getProperty(RECEIPTS_PINGED_PROP) || '{}'); } catch (e) { pinged = {}; }
+  try { signupHeldPing_(to); } catch (e) { console.log('held sign-up alerts: ' + e); }
+  var pinged = logLoad_(RECEIPTS_PINGED_PROP);
   var fresh = receiptRows_().filter(function (r) { return r.status === 'ready' && !pinged[r.key]; });
   if (!fresh.length) return;
   var n = fresh.length;
@@ -577,8 +569,7 @@ function receiptPing() {
   if (!ownerAlert_(to, n + ' sponsor receipt' + (n === 1 ? '' : 's') + ' ready to send',
     (n === 1 ? 'A sponsor receipt is' : n + ' sponsor receipts are') + ' waiting for your tap:\n\n' + lines.join('\n') +
       '\n\nOpen the Sponsors tab to preview and send:\n' + APP_URL + '#sponsors\n\nNothing goes to a sponsor until someone taps Send.')) return;
-  fresh.forEach(function (r) { pinged[r.key] = dayOf_(new Date()); });
-  p.setProperty(RECEIPTS_PINGED_PROP, JSON.stringify(pinged));
+  fresh.forEach(function (r) { logPut_(RECEIPTS_PINGED_PROP, r.key, dayOf_(new Date())); });
 }
 
 // The same hourly run also says when a follow-up round is due: one email

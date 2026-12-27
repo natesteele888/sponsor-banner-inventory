@@ -699,7 +699,13 @@ function findSeasonRow_(season, key) {
 }
 
 function seasonUpdate(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  if (!lockOn_(15000)) return fail(SAVE_BUSY);
+  try { return seasonUpdateRow_(data); } finally { lockOff_(); }
+}
+
+function seasonUpdateRow_(data) {
   var season = readSeason_();
   var rec = findSeasonRow_(season, data.key);
   if (!rec) return fail('That sponsor is no longer on the list.');
@@ -725,13 +731,13 @@ function seasonUpdate(data) {
 
 // Where a sponsor's banner hangs: "<field>:<spot>", like "mcnally:12" (spots.js
 // has the fences), or nothing to take it off. One sponsor per spot, checked
-// under a lock so two people can't both get the same one.
+// under the save lock so two people can't both get the same one.
 function seasonSpot(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var spot = clean(data.spot, 60);
   if (spot && !/^[a-z0-9-]{1,40}:[A-Z0-9]{1,3}(-\d{1,2})?$/.test(spot)) return fail('That is not a spot on the fence.');
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return fail('Someone else is saving right now. Try again in a moment.');
+  if (!lockOn_(15000)) return fail(SAVE_BUSY);
   try {
     var season = readSeason_();
     var rec = findSeasonRow_(season, data.key);
@@ -739,19 +745,22 @@ function seasonSpot(data) {
     var there = spot && season.rows.filter(function (r) { return r !== rec && String(r.spot) === spot; })[0];
     if (there) return fail(there.company + ' already has that spot.');
     writeFields_(season.sheet, season.header, rec._row, { spot: spot });
-    SpreadsheetApp.flush();
     return ok({ message: 'Saved.' });
-  } finally {
-    lock.releaseLock();
-  }
+  } finally { lockOff_(); }
 }
 
 // For a sponsor who emailed or mailed a check and isn't on the sheet yet.
 function seasonAdd(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var company = clean(data.company, 300);
   if (!company) return fail('Company name is required.');
   var tier = tierFromText_(data.tier) || tierFromAmount_(parseAmount_(data.amount));
+  if (!lockOn_(15000)) return fail(SAVE_BUSY);
+  try { return seasonAddRow_(data, company, tier); } finally { lockOff_(); }
+}
+
+function seasonAddRow_(data, company, tier) {
   var season = readSeason_();
   var res = upsertSponsor_(season, {
     company: company, tier: tier, amount: data.amount ? money_(parseAmount_(data.amount)) : money_(TIER_AMOUNTS[tier]),
@@ -766,7 +775,13 @@ function seasonAdd(data) {
 
 // The app's "Make email draft" button. Always a draft.
 function seasonRequest(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  if (!lockOn_(15000)) return fail(SAVE_BUSY);
+  try { return seasonRequestRow_(data); } finally { lockOff_(); }
+}
+
+function seasonRequestRow_(data) {
   var season = readSeason_();
   var rec = findSeasonRow_(season, data.key);
   if (!rec) return fail('That sponsor is no longer on the list.');
@@ -852,7 +867,7 @@ function intakeSubmit(data) {
   var found = rowByToken_(token);
   if (!found) return fail('This link is not valid. Please reply to the email you got from us instead.');
   if (!underPublicLimit_(token)) return fail('Too many tries in the last hour. Please wait a bit, or reply to the email instead.');
-  var rec = found.rec, season = found.season;
+  var rec = found.rec;
 
   var f = data.fields || {};
   var contactName = clean(f.contactName, 200);
@@ -899,7 +914,15 @@ function intakeSubmit(data) {
     submittedAt: todayStamp()
   };
   if (folder) fields.fileFolderId = folder.getId();
-  writeFields_(season.sheet, season.header, rec._row, fields);
+  // Saving the files can take a minute, and a row may have moved meanwhile:
+  // find theirs again by its token right before writing. Their answers are
+  // saved even if the lock never comes free.
+  var locked = lockOn_(30000);
+  try {
+    found = rowByToken_(token);
+    if (!found) throw new Error('the row left the banners tab while they were sending');
+    writeFields_(found.season.sheet, found.season.header, found.rec._row, fields);
+  } finally { if (locked) lockOff_(); }
 
   var body = rec.company + ' sent their ' + SEASON + ' sponsor info.\n\n' +
     'Contact: ' + contactName + ', ' + contactEmail + (fields.contactPhone ? ', ' + fields.contactPhone : '') + '\n' +
@@ -936,6 +959,26 @@ var SPONSOR_TEAM_PREFIX = 'SPONSOR_TEAM_' + SEASON + '_';
 var SPONSOR_BOOK_TABS = [SPONSOR_TAB, ONLINE_TAB, 'Jerseys', 'Plaques'];
 var SPONSOR_PROP = 'SPONSOR_SHEET_ID_' + SEASON;
 
+// A sheet this script already knows, opened by its id, whoever owns it. A
+// failed open gets one more try, then says so. It is never a reason to go
+// looking by name: anyone can share a sheet with the same name.
+function openKnown_(id, what) {
+  try { return SpreadsheetApp.openById(id); } catch (e) { console.log(what + ', first try: ' + e); }
+  Utilities.sleep(700);
+  try { return SpreadsheetApp.openById(id); }
+  catch (e) { throw new Error(what + ' did not open just now. Try again in a minute.'); }
+}
+
+// Found by name, a file or folder only counts when it belongs to this
+// script's own account or the league's. No owner shown (a shared drive, or no
+// answer) doesn't count: set its id in Script Properties instead.
+function ownedHere_(file) {
+  try {
+    var o = file.getOwner(), mail = o ? String(o.getEmail() || '').toLowerCase() : '';
+    return !!mail && [String(myEmail_() || '').toLowerCase(), LEAGUE_CC.toLowerCase()].indexOf(mail) >= 0;
+  } catch (e) { return false; }
+}
+
 // The sponsorship sheet, found by name the first time and remembered after.
 function sponsorSpreadsheet_() {
   var props = PropertiesService.getScriptProperties();
@@ -945,15 +988,13 @@ function sponsorSpreadsheet_() {
     catch (e) { throw new Error('The board copy of the sponsorship sheet (SPONSOR_SHEET_USE) did not open.'); }
   }
   var id = props.getProperty(SPONSOR_PROP);
-  if (id) {
-    try { return SpreadsheetApp.openById(id); }
-    catch (e) { props.deleteProperty(SPONSOR_PROP); }
-  }
+  if (id) return openKnown_(id, 'The sponsorship sheet');
   var it = DriveApp.getFilesByName(SPONSOR_SHEET_NAME);
   var best = null, bestAt = 0;
   while (it.hasNext()) {
     var f = it.next();
     if (f.isTrashed() || f.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+    if (!ownedHere_(f)) { console.log('Skipped a "' + SPONSOR_SHEET_NAME + '" that belongs to someone else.'); continue; }
     var at = f.getLastUpdated().getTime();
     if (at <= bestAt) continue;
     // Only a sheet that has the season's sponsor tab counts.
@@ -962,7 +1003,7 @@ function sponsorSpreadsheet_() {
     if (!ss.getSheetByName(SPONSOR_TAB) && !ss.getSheetByName(ENTRY_TAB)) continue;
     best = ss; bestAt = at;
   }
-  if (!best) throw new Error('Could not find the "' + SPONSOR_SHEET_NAME + '" sheet in Drive.');
+  if (!best) throw new Error('Could not find this account’s "' + SPONSOR_SHEET_NAME + '" sheet in Drive. If someone else owns it, put its id in the SPONSOR_SHEET_USE Script Property.');
   props.setProperty(SPONSOR_PROP, best.getId());
   return best;
 }
@@ -988,7 +1029,7 @@ function bookTab_(ss, name) {
   var rows = [];
   for (var r = h0 + 1; r < v.length; r++) {
     var cells = [];
-    for (var i = 0; i < width; i++) cells.push(String(v[r][i] == null ? '' : v[r][i]).trim().slice(0, 500));
+    for (var i = 0; i < width; i++) cells.push(String(v[r][i] == null ? '' : v[r][i]).trim().slice(0, BOOK_CELL_MAX));   // Edits.gs
     if (cells.some(function (c) { return c; })) rows.push({ row: r + 1, cells: cells });
   }
   return { name: name, headers: headers, rows: rows };
@@ -1031,6 +1072,7 @@ function sponsorTeams_() {
 
 // One sponsor's team. An empty division, team and note clears it.
 function sponsorTeamSave(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var company = clean(data.company, 120);
   var key = companyKey_(company);
@@ -1110,7 +1152,67 @@ function sponsorSheet() {
     sponsors: sponsors,
     jerseys: jerseys.rows.filter(function (r) { return r.company; }),
     online: online.rows.filter(function (r) { return r.company; }),
+    asks: sponsorAsks_(ss),
+    // Team picks left behind when a company was renamed or taken off the sheet.
+    lostPicks: sponsorTeams_().rows.filter(function (t) {
+      return (t.division || t.team) && !sponsors.some(function (r) { return companyKey_(r.company) === String(t.key); });
+    }).map(function (t) { return { company: String(t.company).slice(0, 120), team: picked[String(t.key)].slice(0, 160) }; }),
     missing: main.missing.filter(function (m) { return !/: jerseyName$/.test(m); }).concat(jerseys.missing, online.missing)
+  };
+}
+
+// What sponsors asked for when they signed up ("the team Pat Q. plays on",
+// "Minors baseball") and the jersey name they typed, from the website sign-up
+// tab and the info packets. Nobody copies these onto the main list by hand, so
+// without this the jersey order never heard about them. Name, ask and jersey
+// name only: no contact, comment or file columns leave here. A tab that can't
+// be read just adds nothing; the sheet itself still answers.
+//
+// Anyone can fill in the public sign-up and type a real sponsor's name, so a
+// sign-up's ask and jersey name count only when it's plainly theirs: the email
+// on it is on that sponsor's row, or someone put Yes in its Paid cell. Until
+// then only the name goes, which the jersey order shows as "signed up".
+function sponsorAsks_(ss) {
+  var out = [];
+  var add = function (r, signup) {
+    var t = function (v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); };
+    var ask = t(r.ask, 200), jn = t(r.jerseyName, 80);
+    if (t(r.company, 120) && (ask || jn || signup)) out.push({ company: t(r.company, 120), ask: ask, jerseyName: jn, signup: signup });
+  };
+  try {
+    var known = signupKnown_(ss);
+    sheetRows_(ss, SIGNUP_TAB, { company: /^business/, email: /^email/, ask: /^sponsoring/, jerseyName: /^name on jersey/, paid: /^paid$/ }, ['ask']).rows
+      .forEach(function (r) { add(known(r.company, r.email) === 'theirs' || isYes_(r.paid) ? r : { company: r.company }, true); });
+  } catch (e) { console.log('sign-up asks: ' + e); }
+  try {
+    var pk = snapRead_('packets', false, sponsorPackets);
+    var low = (pk.headers || []).map(function (h) { return String(h).toLowerCase().trim(); });
+    var at = function (re) { for (var i = 0; i < low.length; i++) if (re.test(low[i])) return i; return -1; };
+    var cBiz = at(/^business/), cAsk = at(/^sponsoring/), cJer = at(/^name on jersey/);
+    (pk.rows || []).forEach(function (r) {
+      add({ company: cBiz < 0 ? '' : r.cells[cBiz], ask: cAsk < 0 ? '' : r.cells[cAsk], jerseyName: cJer < 0 ? '' : r.cells[cJer] }, false);
+    });
+  } catch (e) { console.log('packet asks: ' + e); }
+  return out;
+}
+
+// Is a public sign-up really from the sponsor it names? Returns a check that
+// answers 'theirs' (its email is on that sponsor's row), 'other' (the sponsor
+// is on the sheet, with a different email) or '' (not on the sheet). The same
+// business typed two ways counts, as it does on the jersey order.
+var SAME_SPONSOR_MIN = 6;
+function signupKnown_(ss) {
+  var rows = sheetRows_(ss, sponsorTabName_(ss), { company: /^(company|business)/, email: /^email/ }, ['email']).rows
+    .map(function (r) { return { key: companyKey_(r.company), mails: emailsIn_(r.email) }; })
+    .filter(function (r) { return r.key; });
+  return function (company, email) {
+    var k = companyKey_(company), mail = emailsIn_(email)[0];
+    var same = rows.filter(function (r) {
+      var short = r.key.length <= k.length ? r.key : k, long = short === k ? r.key : k;
+      return r.key === k || (short.length >= SAME_SPONSOR_MIN && long.indexOf(short) === 0);
+    });
+    if (!k || !same.length) return '';
+    return mail && same.some(function (r) { return r.mails.indexOf(mail) >= 0; }) ? 'theirs' : 'other';
   };
 }
 
@@ -1164,8 +1266,9 @@ function sheetRows_(ss, tabName, wanted, long) {
 // folder whose name matches. Either way it is read from Drive each time; no
 // image lives in any repo.
 
-// Ballclub's Firebase project. Both are public identifiers already shipped in
+// Ballclub's Firebase project. All three are public identifiers already shipped in
 // Ballclub's own index.html; neither can read anything by itself.
+var BALLCLUB_PROJECT = 'lybs-ballclub';
 var BALLCLUB_WEB_API_KEY = 'AIzaSyCK2-ZDnWxSs-5ghhueRIR4OaSZ-1NgHGY';
 var BALLCLUB_DB_URL = 'https://lybs-ballclub-default-rtdb.firebaseio.com';
 var TEAM_LOGO_FOLDER_NAME = 'Team Page Logos';
@@ -1182,19 +1285,30 @@ function teamPageSponsorRequest_(data) {
 
 function authorizeTeamViewer_(idToken, teamId) {
   var denied = { ok: false, error: 'Not signed in to this team.' };
+  var expired = { ok: false, error: 'Your sign-in expired. Please sign in again.' };
   if (!idToken) return { ok: false, error: 'Please sign in.' };
+  if (!tokenLooksRight_(idToken, BALLCLUB_PROJECT)) return expired;   // Code.gs
   var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken + '|' + teamId);
   var cacheKey = 'teamview_' + Utilities.base64EncodeWebSafe(digest);
   var cache = CacheService.getScriptCache();
-  if (cache.get(cacheKey) === 'yes') return { ok: true };
+  var hit = cache.get(cacheKey);
+  if (hit === 'yes') return { ok: true };
+  if (hit === 'expired') return expired;
+  if (hit === 'no') return denied;
+  // A no is remembered for five minutes too, but never when Google was busy.
+  var refuse = function (word, answer) { cache.put(cacheKey, word, 300); return answer; };
+  var answered = function (res) {
+    if (googleBusy_(res.getResponseCode())) throw new Error('team sign-in check: ' + res.getResponseCode());
+    return res.getResponseCode() === 200;
+  };
 
   var lookup = UrlFetchApp.fetch(
     'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + BALLCLUB_WEB_API_KEY,
     { method: 'post', contentType: 'application/json',
       payload: JSON.stringify({ idToken: idToken }), muteHttpExceptions: true });
-  if (lookup.getResponseCode() !== 200) return { ok: false, error: 'Your sign-in expired. Please sign in again.' };
+  if (!answered(lookup)) return lookup.getResponseCode() === 400 ? refuse('expired', expired) : expired;
   var user = (JSON.parse(lookup.getContentText()).users || [])[0];
-  if (!user || !user.localId || !user.email) return denied;
+  if (!user || !user.localId || !user.email) return refuse('no', denied);
 
   var email = String(user.email).toLowerCase();
   var allowed = email === 'coach-' + teamId + '-gate@lybsballclub.internal' ||
@@ -1204,13 +1318,13 @@ function authorizeTeamViewer_(idToken, teamId) {
     var uid = encodeURIComponent(user.localId);
     var grant = UrlFetchApp.fetch(BALLCLUB_DB_URL + '/access/' + encodeURIComponent(teamId) + '/' + uid + auth,
       { muteHttpExceptions: true });
-    allowed = grant.getResponseCode() === 200 && JSON.parse(grant.getContentText() || 'null') !== null;
+    allowed = answered(grant) && JSON.parse(grant.getContentText() || 'null') !== null;
     if (!allowed) {
       var board = UrlFetchApp.fetch(BALLCLUB_DB_URL + '/boardMembers/' + uid + auth, { muteHttpExceptions: true });
-      allowed = board.getResponseCode() === 200 && JSON.parse(board.getContentText() || 'null') === true;
+      allowed = answered(board) && JSON.parse(board.getContentText() || 'null') === true;
     }
   }
-  if (!allowed) return denied;
+  if (!allowed) return refuse('no', denied);
   cache.put(cacheKey, 'yes', 300);
   return { ok: true };
 }
@@ -1340,14 +1454,17 @@ function logoLibraryFolder_() {
     try {
       var kept = DriveApp.getFolderById(id);
       if (!kept.isTrashed()) return kept;
-    } catch (e) { /* gone or no longer shared: look it up again */ }
-    props.deleteProperty(LOGO_LIBRARY_PROP);
+    } catch (e) {
+      // A hiccup: no folder logos just now. It stays remembered.
+      console.log('logo folder did not open: ' + e);
+      return null;
+    }
   }
   var it = DriveApp.getFoldersByName(LOGO_LIBRARY_NAME);
   var best = null;
   while (it.hasNext()) {
     var f = it.next();
-    if (f.isTrashed()) continue;
+    if (f.isTrashed() || !ownedHere_(f)) continue;
     if (best) console.log('More than one "' + LOGO_LIBRARY_NAME + '" folder; using the newest. Set ' + LOGO_LIBRARY_PROP + ' to choose.');
     if (!best || f.getLastUpdated() > best.getLastUpdated()) best = f;
   }
@@ -1663,6 +1780,7 @@ function writeThumbStore_(store, data) {
 // logo. The file goes in the Team Page Logos folder (inside the Sponsor
 // Banners folder) and its id is kept on the sponsor's team entry.
 function sponsorTeamLogo(data) {
+  if (!canEditSponsors_()) return fail(EDITORS_ONLY);
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var company = clean(data.company, 120);
   var key = companyKey_(company);

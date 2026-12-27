@@ -21,10 +21,8 @@ var PACKET_NUDGE_FIRST_DAYS = 10;
 var PACKET_NUDGE_DAYS = 7;
 var PACKET_NUDGES_PROP = 'PACKET_NUDGES_' + SEASON;
 
-function packetNudgeLog_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(PACKET_NUDGES_PROP) || '{}'); }
-  catch (e) { return {}; }
-}
+// { sponsor key: day } (LogStore.gs).
+function packetNudgeLog_() { return logLoad_(PACKET_NUDGES_PROP); }
 
 // A business name as a match key: brackets, "&" and punctuation don't count.
 function packetNameKey_(n) {
@@ -32,6 +30,7 @@ function packetNameKey_(n) {
 }
 
 // Keys of every business whose packet came back, from their link or the sheet.
+// null when the packets can't be read just now: then nobody is called late.
 function packetBackKeys_() {
   var keys = [];
   try {
@@ -40,7 +39,7 @@ function packetBackKeys_() {
     var bc = -1;
     (p.headers || []).forEach(function (h, i) { if (bc < 0 && /^business/i.test(String(h))) bc = i; });
     if (bc >= 0) (p.rows || []).forEach(function (r) { keys.push(packetNameKey_(r.cells[bc])); });
-  } catch (e) { console.log('packet back keys: ' + e); }
+  } catch (e) { console.log('packet back keys: ' + e); return null; }
   return keys.filter(String);
 }
 function packetIsBack_(company, keys) {
@@ -54,6 +53,7 @@ function packetIsBack_(company, keys) {
 function packetNudgeRows_(today) {
   today = today || dayOf_(new Date());
   var back = packetBackKeys_(), log = packetNudgeLog_(), out = [];
+  if (!back) return out;
   receiptRows_().forEach(function (r) {
     var sent = r.thanked || (r.status === 'sent' ? String(r.at || '').slice(0, 10) : '');
     sent = sheetDay_(sent);
@@ -120,8 +120,7 @@ function packetNudgeSend(data) {
   if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
   var s = payNudgeSettings_();
   if (!s.live && !s.testTo) return fail('Reminders are in test mode with no test address set.');
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return fail('Someone else is sending one right now. Try again in a moment.');
+  if (!lockOn_(10000)) return fail('Someone else is sending one right now. Try again in a moment.');
   try {
     var x = findPacketNudgeRow_({ key: data && data.key });
     if (!x) return fail('Their packet is back, or it hasn’t gone out yet. Refresh.');
@@ -132,17 +131,13 @@ function packetNudgeSend(data) {
     var ed = editedNudge_(data);
     if (ed && ed.error) return fail(ed.error);
     if (ed) m = { subject: ed.subject, text: ed.text, html: nudgeHtml_(ed.text, true) };
-    var how = leagueSend_({ kind: 'followup', company: x.company, to: s.live ? x.email : s.testTo, subject: m.subject, text: m.text, html: m.html, live: s.live });
+    var send = function () { return leagueSend_({ kind: 'followup', company: x.company, to: s.live ? x.email : s.testTo, subject: m.subject, text: m.text, html: m.html, live: s.live }); };
+    var how = s.live ? sendOnce_('packet', x.key + '|' + (x.last || 'first'), send, function (day) { logPut_(PACKET_NUDGES_PROP, x.key, day); }) : send();
     if (!how.ok) return fail(how.error);
     var at = dayOf_(new Date());
-    if (s.live) {
-      var log = packetNudgeLog_();
-      log[x.key] = at;
-      PropertiesService.getScriptProperties().setProperty(PACKET_NUDGES_PROP, JSON.stringify(log));
-      noteOnBoardCopy_(x.company, 'Last follow-up', at + ' Packet reminder');
-    }
+    if (s.live) noteOnBoardCopy_(x.company, 'Last follow-up', at + ' Packet reminder');
     return ok({ message: s.live ? 'Reminder sent to ' + x.email + '.' : 'Test reminder sent to the test address.', sent: !!s.live, at: at });
   } finally {
-    lock.releaseLock();
+    lockOff_();
   }
 }
