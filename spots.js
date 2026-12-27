@@ -58,7 +58,68 @@
         { k: 'board', x: 87, y: 45, w: 15, h: 17, low: 8, a: -47, c: '#2f5fc0' }
       ],
       trees: [[133, 112, 26], [140, 84, 30], [128, 58, 32], [112, 30, 34], [98, 6, 30], [-165, 135, 34], [-185, 110, 36], [-150, 160, 34]],
-      infield: 50, mound: 46, base: 60
+      infield: 50, mound: 46, base: 60,
+      zones: [[9, 'Left field fence'], [14, 'Left-center fence'], [20, 'Right-center fence'], [28, 'Right field fence']],
+      before: [[-31, -10], [-49, 9], [-97.7, 46.8], [-90.4, 50.8], [-153.3, 105.1]],
+      after: [[126, 100], [46, 13], [27, -8], [12, -24], [-14, -24]]
+    },
+    // Powell Field, lower Marshall. Nate, Nov 19: only the left field pole to
+    // center, plus the 60 ft of fence outside the right field line. 200 ft all
+    // around is his too. The rest of the fence is drawn but holds no spots.
+    'marshall-baseball': {
+      wall: [[-45, 200], [45, 200]],
+      stretches: [
+        { id: '', name: 'Outfield', arc: [-42.7, 0], n: 15, h: 4, cap: true },
+        { id: 'RF', name: 'Right field line', from: [140, 116], to: [99.4, 71.9], n: 6, h: 4, cap: true }
+      ],
+      gates: [[147, 125, 140, 116]],
+      plain: [[99.4, 71.9, 70, 40], [-72, 40, -150, 132], [-150, 132, -135.6, 147]],
+      rest: [[0, 5.7, 2, true], [5.7, 45, 14, false]],
+      screen: ['13', '14', '15'], check: ['13', '14', '15'], notes: {},
+      zones: [[8, 'Left field fence'], [15, 'Left-center fence']],
+      views: [
+        { id: 'whole', name: 'Whole field' },
+        { id: 'left', name: 'Left field', from: '1', to: '8' },
+        { id: 'center', name: 'Center', from: '8', to: '15' },
+        { id: 'rf', name: 'Right field line', from: 'RF-6', to: 'RF-1' }
+      ],
+      things: [
+        { k: 'dugout', x: -61, y: 21, w: 24, d: 8, h: 8, a: -45, c: '#c89a5b' },
+        { k: 'dugout', x: 55, y: 21, w: 24, d: 8, h: 8, a: 45, c: '#c89a5b' },
+        { k: 'board', x: -101, y: 60, w: 13, h: 18, low: 7, a: -50, c: '#2b3b8f' },
+        { k: 'house', x: 152, y: 152, w: 20, d: 14, h: 11, a: 45, c: '#1f5a3c' },
+        { k: 'house', x: 145, y: 82, w: 18, d: 8, h: 8, a: -45, c: '#ece6d2' }
+      ],
+      trees: [[-170, 150, 38], [-150, 180, 40], [-115, 205, 38], [-75, 225, 40], [-30, 236, 38], [15, 238, 36], [-165, 100, 38], [-140, 60, 40], [-120, 25, 38], [100, 25, 34]],
+      infield: 52, mound: 45, base: 60, foul: [[-14, -24], [-31, -10], [-49, 8], [-56, 42], [0, 0], [56, 42], [45, 8], [20, -22]],
+      before: [[-31, -10], [-49, 8], [-72, 40], [-150, 132]],
+      after: [[140, 116], [70, 40], [45, 8], [20, -22], [-14, -24]]
+    },
+    // The softball field, upper Marshall. Nate, Nov 19: right field pole to
+    // center only. 200 ft and the all gravel infield are his too.
+    'marshall-softball': {
+      wall: [[-45, 200], [45, 200]],
+      stretches: [{ id: '', name: 'Outfield', arc: [0, 42.4], n: 15, h: 4, cap: true }],
+      gates: [[134.9, 147.7, 141.4, 141.4]],
+      plain: [[-141.4, 141.4, -152, 128], [-152, 128, -58, 34], [152, 128, 141.4, 141.4], [152, 128, 62, 34]],
+      rest: [[-45, -8.5, 13, false], [-8.5, 0, 3, true]],
+      screen: ['1', '2', '3'], check: ['1', '2', '3'], notes: {},
+      zones: [[8, 'Right-center fence'], [15, 'Right field fence']],
+      views: [
+        { id: 'whole', name: 'Whole field' },
+        { id: 'center', name: 'Center', from: '1', to: '8' },
+        { id: 'right', name: 'Right field', from: '8', to: '15' }
+      ],
+      things: [
+        { k: 'dugout', x: 52, y: 12, w: 22, d: 8, h: 8, a: 45, c: '#24407a' },
+        { k: 'dugout', x: -36, y: 12, w: 22, d: 8, h: 8, a: -45, c: '#24407a' },
+        { k: 'cage', x: 136, y: 64, w: 60, d: 12, h: 11, a: -45, c: '#7d8798' },
+        { k: 'board', x: -165, y: 138, w: 14, h: 18, low: 7, a: -48, c: '#2b3b8f' }
+      ],
+      trees: [[175, 100, 36], [165, 150, 38], [130, 185, 38], [90, 212, 38], [50, 230, 36], [120, 20, 34], [95, -10, 34]],
+      infield: 60, mound: 40, base: 60, gravel: true, // gravel all the way
+      before: [[-30, -10], [-58, 34], [-152, 128]],
+      after: [[152, 128], [62, 34], [38, 0], [16, -22], [-14, -24]]
     }
   };
 
@@ -83,7 +144,7 @@
       name = s.name || name;
       function add(n, a, b) {
         var id = s.id ? s.id + '-' + n : String(n);
-        out.push({ id: id, a: a, b: b, h: s.h, cap: !!s.cap, where: name,
+        out.push({ id: id, a: a, b: b, h: s.h, cap: !!s.cap, where: name, zones: F.zones,
           screen: F.screen.indexOf(id) >= 0, check: F.check.indexOf(id) >= 0, note: F.notes[id] || '' });
       }
       if (s.pieces) {
@@ -111,8 +172,8 @@
   function title(p) { return 'Spot ' + p.id; }
   function where(p) {
     if (p.where !== 'Outfield') return p.where;
-    var n = Number(p.id);
-    return n <= 9 ? 'Left field fence' : n <= 14 ? 'Left-center fence' : n <= 20 ? 'Right-center fence' : 'Right field fence';
+    var z = p.zones.find(function (q) { return Number(p.id) <= q[0]; });
+    return z ? z[1] : 'Outfield fence';
   }
 
   // ---------- the 3D view ----------
@@ -150,9 +211,9 @@
   function shape(L, list, cls, extra) { var d = path(L.poly(list)); return d ? '<path class="' + cls + '" d="' + d + '"' + (extra || '') + '/>' : ''; }
 
   function outline(F) {
-    var o = [[-31, -10], [-49, 9], [-97.7, 46.8], [-90.4, 50.8], [-153.3, 105.1]];
+    var o = F.before.slice();
     for (var d = -45; d <= 45; d += 3) o.push(onWall(F, d));
-    o.push([126, 100], [46, 13], [27, -8], [12, -24], [-14, -24]);
+    o = o.concat(F.after);
     return o;
   }
   function ring(cx, cy, r, from, to, step) {
@@ -169,11 +230,13 @@
       out.push(shape(L, field.map(function (q) { return [q[0] * s, 40 + (q[1] - 40) * s]; }), i % 2 ? 'b3-grass2' : 'b3-grass'));
     }
     var b = F.base * Math.SQRT1_2, ff = [];
-    out.push(shape(L, [[0, -4]].concat(ring(0, F.mound, F.infield, -112, 112), [[0, -4]]), 'b3-dirt'));
-    out.push(shape(L, ring(0, 0, 13, 0, 354), 'b3-dirt'));
+    if (F.foul) out.push(shape(L, F.foul, 'b3-dirt')); // no grass in foul ground by the plate
+    var dirt = F.gravel ? 'b3-gravel' : 'b3-dirt';
+    out.push(shape(L, [[0, -4]].concat(ring(0, F.mound, F.infield, -112, 112), [[0, -4]]), dirt));
+    out.push(shape(L, ring(0, 0, 13, 0, 354), dirt));
     ff = [[0, 9], [b - 5, b], [0, 2 * b - 5], [-b + 5, b]];
-    out.push(shape(L, ff, 'b3-grass2'));
-    out.push(shape(L, ring(0, F.mound, 8, 0, 350, 14), 'b3-dirt'));
+    if (!F.gravel) out.push(shape(L, ff, 'b3-grass2'));
+    out.push(shape(L, ring(0, F.mound, 8, 0, 350, 14), F.gravel ? 'b3-circle' : 'b3-dirt'));
     [-45, 45].forEach(function (a) { // foul lines, half a foot wide
       var e = onWall(F, a), x = 0.35;
       out.push(shape(L, [[-x, 0], [x, 0], [e[0] + x, e[1]], [e[0] - x, e[1]]], 'b3-chalk'));
@@ -236,6 +299,16 @@
       } });
     });
     F.things.forEach(function (t) { items.push({ z: L.depth([t.x, t.y, 0]) + (t.k === 'dugout' ? 0 : 1), draw: function () { return box(L, t); } }); });
+    // The stretches of outfield fence that take no banners.
+    (F.rest || []).forEach(function (r) {
+      for (var i = 0; i < r[2]; i++) (function (a, b) {
+        items.push({ z: L.depth([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0]), draw: function () {
+          var A = L.pt(up(a, 4)), B = L.pt(up(b, 4));
+          return shape(L, [up(a, 0), up(b, 0), up(b, 4), up(a, 4)], r[3] ? 'b3-screen' : 'b3-mesh') +
+            (A && B ? '<line class="b3-cap" stroke-width="1.6" x1="' + n1(A[0]) + '" y1="' + n1(A[1]) + '" x2="' + n1(B[0]) + '" y2="' + n1(B[1]) + '"/>' : '');
+        } });
+      })(onWall(F, lerp(r[0], r[1], i / r[2])), onWall(F, lerp(r[0], r[1], (i + 1) / r[2])));
+    });
     F.gates.concat(F.plain).forEach(function (g, i) {
       var a = [g[0], g[1]], b = [g[2], g[3]];
       items.push({ z: L.depth([(g[0] + g[2]) / 2, (g[1] + g[3]) / 2, 0]), draw: function () {
@@ -281,7 +354,7 @@
       // The sides start over at 1, so their numbers only show when looking there.
       if (!m.on && opts.near && opts.near !== m.p.where) return;
       var short = m.p.id.replace(/^.*-/, ''), far = m.w < 19;
-      if (far && !m.on && !(m.p.where === 'Outfield' && (short === '1' || Number(short) % 7 === 0))) return;
+      if (far && !m.on && !(m.p.where === 'Outfield' && (short === '1' || Number(short) % (all.length > 25 ? 7 : 5) === 0))) return;
       var r = m.on ? 13 : far ? 9 : Math.max(9, Math.min(14, m.w * 0.24)), y = far ? m.topY - r - 4 : m.y + r + 5;
       o.push('<g class="b3-num' + (m.on ? ' on' : '') + (m.who ? ' full' : '') + '"><circle cx="' + n1(m.x) + '" cy="' + n1(y) + '" r="' + n1(r) + '"/><text x="' + n1(m.x) + '" y="' + n1(y + r * 0.38) + '" font-size="' + n1(r * 1.08) + '" text-anchor="middle">' + esc(short) + '</text></g>');
     });

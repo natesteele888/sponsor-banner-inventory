@@ -446,7 +446,7 @@ select, input[type=url] {
 .b3-stage { position: relative; border-radius: 16px; overflow: hidden; background: #9cc7ea; }
 .b3 { display: block; width: 100%; height: auto; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .b3-sky { fill: #a9d2f2; } .b3-out { fill: #87a870; }
-.b3-grass { fill: #4c9a4a; } .b3-grass2 { fill: #57a853; } .b3-dirt { fill: #b98a5e; } .b3-chalk { fill: #fff; }
+.b3-grass { fill: #4c9a4a; } .b3-grass2 { fill: #57a853; } .b3-dirt { fill: #b98a5e; } .b3-chalk { fill: #fff; } .b3-gravel { fill: #b7afa3; } .b3-circle { fill: #cfc8bd; }
 .b3-trunk { stroke: #6a4f39; } .b3-tree { fill: #3c6f43; stroke: #315c38; stroke-width: 1; }
 .b3-box { stroke: rgba(10,22,40,.28); stroke-width: .6; } .b3-roof { fill: rgba(255,255,255,.16); } .b3-leg { fill: #8b93a5; }
 .b3-mesh { fill: rgba(226,232,242,.42); } .b3-screen { fill: #1f6b4b; } .b3-gate { fill: rgba(255,255,255,.2); stroke: #e8edf6; stroke-width: 1; }
