@@ -157,6 +157,7 @@ function route_(action, data) {
     if (action === 'upload') return upload(data);
     if (action === 'seasonList') return ok(seasonList());
     if (action === 'seasonUpdate') return seasonUpdate(data);
+    if (action === 'seasonSpot') return seasonSpot(data);
     if (action === 'seasonAdd') return seasonAdd(data);
     if (action === 'seasonRequest') return seasonRequest(data);
     if (action === 'seasonScan') return ok({ added: scanForNewSponsors() });

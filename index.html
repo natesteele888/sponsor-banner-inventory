@@ -281,9 +281,24 @@
   <!-- FIELDS VIEW: a drawing of each field, a dot where each banner hangs (fields.js) -->
   <section id="view-fields" class="view hidden">
     <div id="fieldPick" class="segs" aria-label="Field"></div>
-    <div class="filters no-print"><button class="btn small" id="fieldPrint" type="button">Print hang sheet</button></div>
     <h2 id="fieldPrintTitle" class="print-only"></h2>
-    <div class="fwrap">
+    <!-- A field with counted fence panels: the 3D view with numbered spots (spots.js) -->
+    <div id="spotView" class="hidden">
+      <div class="b3-top no-print"><div class="b3-count"><b id="spotCount"></b><span id="spotCountText"></span></div>
+        <div id="spotKey" class="b3-key" aria-hidden="true"></div></div>
+      <div class="b3-stage no-print">
+        <svg id="spotScene" class="b3" role="group" aria-label="The fence, with a number for each banner spot"></svg>
+        <div id="spotPlacing" class="b3-placing hidden" role="status"></div>
+        <button type="button" class="b3-step prev" id="spotPrev" aria-label="Next spot to the left">&#8249;</button>
+        <button type="button" class="b3-step next" id="spotNext" aria-label="Next spot to the right">&#8250;</button>
+      </div>
+      <div id="spotViews" class="b3-views no-print" role="group" aria-label="Look at"></div>
+      <div id="spotCard" class="no-print"></div>
+      <div id="spotTray" class="no-print"></div>
+      <div id="spotPrint" class="print-only"></div>
+    </div>
+    <div class="filters no-print"><button class="btn small" id="fieldPrint" type="button">Print hang sheet</button></div>
+    <div class="fwrap" id="dotView">
       <div id="fieldDiagram" class="fdiag"></div>
       <div class="fside">
         <div id="fieldCard" class="no-print"></div>
@@ -518,6 +533,7 @@
 <script src="app.js"></script>
 <script src="season.js"></script>
 <script src="sponsors.js"></script>
+<script src="spots.js"></script>
 <script src="fields.js"></script>
 </body>
 </html>

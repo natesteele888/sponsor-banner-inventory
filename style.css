@@ -420,7 +420,7 @@ select, input[type=url] {
 @media print {
   @page { margin: 12mm; }
   body { background: #fff; color: #000; }
-  .topbar, .foot, .no-print, #fieldPick, .scrim, .sheet, .toast { display: none !important; }
+  .topbar, .foot, .no-print, #fieldPick, #bannerSwitch, .scrim, .sheet, .toast { display: none !important; }
   .print-only { display: block; font: 600 20px 'DM Sans', sans-serif; margin: 0 0 8px; color: #000; }
   .view { display: none !important; }
   #view-fields { display: block !important; }
@@ -432,6 +432,61 @@ select, input[type=url] {
   .frow::after { content: '\2610  hung'; margin-left: auto; font-size: 12px; }
   .fstate { display: none; }
 }
+
+/* Numbered spots on the fence, in 3D (spots.js). The scene keeps its own colors in both modes. */
+#spotView { margin-top: 10px; }
+#dotView.hidden { display: none; }
+.b3-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.b3-count { font-size: 14px; color: var(--ink2); }
+.b3-count b { font: 400 28px/1 'Bebas Neue', Impact, sans-serif; color: var(--ink); letter-spacing: .3px; }
+.b3-key { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink2); }
+.b3-key span::before { content: ''; display: inline-block; width: 12px; height: 9px; border-radius: 2px; margin-right: 5px; background: currentColor; }
+.b3-key .k-champ::before { background: #F0B429; } .b3-key .k-mvp::before { background: #8E54E9; } .b3-key .k-allstar::before { background: #3F6BFF; }
+.b3-key .k-open::before { background: #fff; border: 1.5px dashed #6b7690; }
+.b3-stage { position: relative; border-radius: 16px; overflow: hidden; background: #9cc7ea; }
+.b3 { display: block; width: 100%; height: auto; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.b3-sky { fill: #a9d2f2; } .b3-out { fill: #87a870; }
+.b3-grass { fill: #4c9a4a; } .b3-grass2 { fill: #57a853; } .b3-dirt { fill: #b98a5e; } .b3-chalk { fill: #fff; }
+.b3-trunk { stroke: #6a4f39; } .b3-tree { fill: #3c6f43; stroke: #315c38; stroke-width: 1; }
+.b3-box { stroke: rgba(10,22,40,.28); stroke-width: .6; } .b3-roof { fill: rgba(255,255,255,.16); } .b3-leg { fill: #8b93a5; }
+.b3-mesh { fill: rgba(226,232,242,.42); } .b3-screen { fill: #1f6b4b; } .b3-gate { fill: rgba(255,255,255,.2); stroke: #e8edf6; stroke-width: 1; }
+.b3-post { stroke: #dbe2ee; stroke-width: 1; } .b3-rail { stroke: #dbe2ee; stroke-linecap: round; } .b3-cap { stroke: #ffd21f; stroke-linecap: round; }
+.b3-open { fill: rgba(255,255,255,.5); stroke: #fff; stroke-width: 1; }
+.b3-screen + * ~ .b3-open { fill: rgba(255,255,255,.3); }
+.b3-open.check { stroke-dasharray: 3 2.5; }
+.b3-ban { stroke: #fff; stroke-width: 1.2; }
+.b3-ban.lv-champ { fill: #F0B429; } .b3-ban.lv-mvp { fill: #7A3FD1; } .b3-ban.lv-allstar { fill: #2E52E8; } .b3-ban.lv-other { fill: #5D6478; }
+.b3-open.on, .b3-ban.on { stroke: #ff5a1f; stroke-width: 3; stroke-dasharray: none; }
+.b3-name text { font-family: 'DM Sans', sans-serif; font-weight: 700; fill: #fff; }
+.b3-ban.lv-champ + .b3-name text { fill: #1b1405; }
+.b3-num circle { fill: #fff; stroke: #0a1628; stroke-width: 1; } .b3-num text { font-family: 'DM Sans', sans-serif; font-weight: 700; fill: #0a1628; }
+.b3-num.full circle { fill: #0a1628; } .b3-num.full text { fill: #fff; }
+.b3-num.on circle { fill: #ff5a1f; stroke: #fff; stroke-width: 2; } .b3-num.on text { fill: #0a1628; }
+/* The arrows walk along the fence, one spot at a time. */
+.b3-step { position: absolute; bottom: 8px; width: 52px; height: 44px; border: 0; border-radius: 12px; background: rgba(10,22,40,.55); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; }
+.b3-step.prev { left: 8px; } .b3-step.next { right: 8px; }
+.b3-placing { position: absolute; left: 8px; right: 8px; top: 8px; padding: 8px 12px; border-radius: 10px; background: #0a1628; color: #fff; font-size: 14px; text-align: center; }
+.b3-placing.hidden { display: none; }
+.b3-views { display: flex; gap: 6px; overflow-x: auto; margin: 10px 0; scrollbar-width: none; }
+.b3-views::-webkit-scrollbar { display: none; }
+.b3-views button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 600 13.5px 'DM Sans', sans-serif; cursor: pointer; }
+.b3-views button[aria-pressed="true"] { background: var(--fill); border-color: var(--fill); color: #fff; }
+.b3-card { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.b3-card .info { flex: 1; min-width: 0; } .b3-card .name { font-weight: 700; font-size: 17px; color: var(--ink); } .b3-card .facts { font-size: 13px; color: var(--ink2); line-height: 1.6; }
+.b3-card .thumb-placeholder, .b3-card img { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; background: var(--panel); flex: none; }
+.b3-big { flex: none; min-width: 56px; height: 56px; padding: 0 8px; display: flex; align-items: center; justify-content: center; border-radius: 12px; border: 2px dashed var(--ink3); color: var(--ink);
+  font: 400 28px/1 'Bebas Neue', Impact, sans-serif; }
+.b3-big[class*="lv-"] { border: 0; color: #fff; } .b3-big.lv-champ { background: #F0B429; color: #1b1405; } .b3-big.lv-mvp { background: #7A3FD1; } .b3-big.lv-allstar { background: #2E52E8; } .b3-big.lv-other { background: #5D6478; }
+.b3-warn { font-size: 13px; color: var(--gold); margin-top: 4px; }
+#spotCard .btn { min-height: 44px; }
+.b3-tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.b3-chip { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 60px; padding: 8px 10px; border: 0; border-radius: 12px; color: #fff; text-align: left; cursor: pointer; font-family: 'DM Sans', sans-serif; }
+.b3-chip b { font-size: 14px; line-height: 1.2; } .b3-chip span { font-size: 12px; }
+.b3-chip.lv-champ { background: #F0B429; color: #1b1405; } .b3-chip.lv-mvp { background: #7A3FD1; } .b3-chip.lv-allstar { background: #2E52E8; } .b3-chip.lv-other { background: #5D6478; }
+.b3-chip.on { outline: 3px solid #ff5a1f; outline-offset: 2px; }
+.pl { display: block; width: 100%; max-width: 640px; } .pl-field { fill: #f2f2f2; stroke: none; } .pl-line { fill: none; stroke: #999; } .pl-panel { stroke: #999; stroke-width: 2; } .pl-panel.full { stroke: #000; stroke-width: 5; }
+.pl text { font: 600 8px 'DM Sans', sans-serif; fill: #777; } .pl text.full { font-size: 10px; font-weight: 700; fill: #000; }
+@media print { #dotView.hidden { display: none; } #spotView .fnum { width: auto; flex-basis: 44px; background: none; color: #000; } }
 
 /* Not on the board: one plain screen, no tabs or empty lists. */
 .noaccess { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin: 8px 0 16px; }

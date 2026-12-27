@@ -13,6 +13,10 @@
  * The Fields tab also lists banners with no spot ("Place here"), lets whoever
  * is hanging them mark one hung from its dot, and prints a hang sheet.
  * Field names only here; never a sponsor's name or any sheet data.
+ *
+ * A field whose fence panels have been counted (spots.js) gets numbered spots
+ * in a 3D view instead of dots: one sponsor per spot, saved on the sponsor's
+ * row of the season's banner list.
  */
 (function () {
   'use strict';
@@ -158,13 +162,17 @@
     var esc = A().esc;
     var all = placed();
     $('#fieldPick').innerHTML = FIELDS.map(function (f) {
-      var n = all.filter(function (o) { return o.spot.field === f.id; }).length;
+      var n = numbered(f.id) ? taken(f.id).length : all.filter(function (o) { return o.spot.field === f.id; }).length;
       return '<button type="button" class="seg' + (f.id === S.field ? ' on' : '') + '" data-field="' + f.id + '" aria-pressed="' + (f.id === S.field) + '">' +
         '<b>' + esc(f.name) + '</b>' + (f.sub ? '<span>' + esc(f.sub) + '</span>' : '') +
         '<i>' + (n ? n + ' banner' + (n === 1 ? '' : 's') : 'none yet') + '</i></button>';
     }).join('');
 
-    var f = byId(S.field), list = onField(S.field);
+    var f = byId(S.field), list = onField(S.field), by3d = numbered(f.id);
+    $('#spotView').classList.toggle('hidden', !by3d);
+    $('#dotView').classList.toggle('hidden', by3d);
+    $('#fieldPrintTitle').textContent = label(f) + ': banners';
+    if (by3d) { renderSpots(f); return; }
     if (S.selected && !list.some(function (o) { return String(o.b.id) === String(S.selected); })) S.selected = null;
     $('#fieldDiagram').innerHTML = diagram(f, list.map(function (o, i) {
       return { n: i + 1, x: o.spot.x, y: o.spot.y, id: o.b.id, name: o.b.sponsorName,
@@ -189,7 +197,6 @@
             : '<span class="fstate">' + (o.order ? 'New banner to order' : 'No banner in stock yet') + '</span>') + '</li>';
       }).join('') + '</ul>' : '<p class="hint">Every banner sponsor this season has a spot.</p>';
     $('#fieldPrint').disabled = !list.length;
-    $('#fieldPrintTitle').textContent = label(f) + ': banners';
     renderCard();
   }
 
@@ -197,19 +204,25 @@
   // banner, not the whole stock (Nate, Dec 1). Each with its banner from
   // stock, or none when theirs is still to be ordered. null while loading.
   function key(n) { return String(n || '').replace(/\([^)]*\)/g, ' ').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ''); }
+  // A season row's banner from stock: the one picked for it, or one under the same name.
+  function bannerFor(r) {
+    var all = A().banners(), c = key(r.company);
+    var b = all.find(function (x) { return String(r.assignedBannerId) === String(x.id); });
+    if (b || r.extraOf) return b || null;   // a second banner is only ever the one picked for it
+    return all.find(function (x) {
+      var k = key(x.sponsorName), lo = Math.min(k.length, c.length), hi = Math.max(k.length, c.length);
+      return !!k && !!c && (k === c || (lo >= 6 && lo / hi >= 0.6 && (k.indexOf(c) === 0 || c.indexOf(k) === 0)));
+    }) || null;
+  }
   function looseThisSeason() {
     var rows = window.Season && window.Season.rows ? window.Season.rows() : [];
     if (rows === null) {
       if (!S.seasonAsked && window.Season.load) { S.seasonAsked = true; window.Season.load().then(function () { render(); }); }
       return null;
     }
-    var all = A().banners(), seen = {};
-    return rows.map(function (r) {
-      var c = key(r.company);
-      var b = all.find(function (x) { return String(r.assignedBannerId) === String(x.id); }) || all.find(function (x) {
-        var k = key(x.sponsorName), lo = Math.min(k.length, c.length), hi = Math.max(k.length, c.length);
-        return !!k && !!c && (k === c || (lo >= 6 && lo / hi >= 0.6 && (k.indexOf(c) === 0 || c.indexOf(k) === 0)));
-      }) || null;
+    var seen = {};
+    return rows.filter(function (r) { return !spotOf(r); }).map(function (r) {
+      var b = bannerFor(r);
       return { name: r.company, b: b, order: /order/i.test(String(r.bannerStatus || '')) };
     }).filter(function (o) {
       var id = o.b ? 'b' + o.b.id : 'n' + key(o.name);
@@ -270,7 +283,8 @@
     $('#fieldPick').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-field]');
       if (!btn) return;
-      S.field = btn.dataset.field; S.selected = null; render();
+      S.field = btn.dataset.field; S.selected = null;
+      N.view = 'whole'; N.sel = null; N.carry = null; N.cam = null; N.say = ''; render();
     });
     $('#fieldDiagram').addEventListener('click', function (e) {
       var g = e.target.closest('[data-spot]');
@@ -323,6 +337,14 @@
       $('#spotClear').classList.add('hidden');
       return;
     }
+    if (numbered(f.id)) {
+      box.innerHTML = '<p class="hint">' + A().esc(label(f)) + ' has numbered spots now. Pick this sponsor’s spot there.</p>' +
+        '<button type="button" class="btn small" id="spotGo">Open ' + A().esc(label(f)) + '</button>';
+      $('#spotStatus').textContent = '';
+      $('#spotClear').classList.toggle('hidden', !mine);
+      $('#spotGo').addEventListener('click', function () { $('#detailClose').click(); openField(f.id); });
+      return;
+    }
     var others = placed().filter(function (o) { return o.spot.field === f.id && String(o.b.id) !== String(P.banner.id); })
       .map(function (o) { return { x: o.spot.x, y: o.spot.y, cls: 'dim' }; });
     var here = mine && mine.field === f.id ? [{ x: mine.x, y: mine.y, cls: 'mine' }] : [];
@@ -358,7 +380,7 @@
     });
     $('#spotPicker').addEventListener('click', function (e) {
       var svg = e.target.closest('svg');
-      if (!svg || !P.field) return;
+      if (!svg || !P.field || numbered(P.field)) return;
       var at = tapPoint(svg, e);
       if (!at) return;
       P.spot = { field: P.field, x: at.x, y: at.y };
@@ -369,11 +391,214 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', function () { wire(); wirePicker(); });
+  // ---------- numbered spots, in 3D ----------
+
+  // view: whole, a stretch of fence, or 'spot' (standing in front of one).
+  // carry: the sponsor being placed. undo: the last change, for one tap back.
+  var N = { view: 'whole', sel: null, carry: null, cam: null, going: 0, hits: [], undo: null, busy: false, say: '' };
+
+  function numbered(id) { return !!(window.Spots && window.Spots.has(id)); }
+  function spotOf(r) { return window.Spots ? window.Spots.parse(r.spot) : null; }
+  function seasonRows() { return window.Season && window.Season.bannerRows ? window.Season.bannerRows() : []; }
+  function taken(fieldId) {
+    return (seasonRows() || []).filter(function (r) { var s = spotOf(r); return s && s.field === fieldId; });
+  }
+  function holder(fieldId, id) { return taken(fieldId).find(function (r) { return spotOf(r).id === id; }) || null; }
+  function level(r) { var t = String(r.tier); return /champ/i.test(t) ? 'champ' : /mvp/i.test(t) ? 'mvp' : /all.?star/i.test(t) ? 'allstar' : 'other'; }
+  function rowPaid(r) { return String(r.paid).toUpperCase() === 'TRUE'; }
+  function bannerState(r, b) {
+    if (b && b.hung) return 'Hung';
+    if (/reprint/i.test(r.bannerStatus)) return 'Needs a reprint';
+    if (/^ordered/i.test(r.bannerStatus)) return 'Banner ordered';
+    if (/^order new/i.test(r.bannerStatus)) return 'New banner to order';
+    return b ? 'Banner in stock' : 'No banner yet';
+  }
+  function pill(r) { return '<span class="pill lv lv-' + level(r) + '">' + A().esc(r.tier || 'Level not set') + '</span>'; }
+  function openField(id) { S.field = id; var b = document.querySelector('[data-bview="fields"]'); if (b) b.click(); else render(); }
+
+  function renderSpots(f) {
+    var rows = seasonRows(), esc = A().esc, Sp = window.Spots;
+    if (rows === null) {
+      $('#spotTray').innerHTML = '<p class="hint">Loading this season’s banner sponsors…</p>';
+      if (!S.seasonAsked && window.Season.load) { S.seasonAsked = true; window.Season.load().then(function () { render(); }); }
+      rows = [];
+    }
+    // The backend adds the spot column. Without it a save would say "Saved" and keep nothing.
+    N.ready = !rows.length || rows[0].spot !== undefined;
+    var all = Sp.list(f.id), used = taken(f.id);
+    $('#spotCount').textContent = used.length + ' of ' + all.length;
+    $('#spotCountText').textContent = ' spots taken';
+    var seen = {};
+    used.forEach(function (r) { seen[level(r)] = r.tier; });
+    $('#spotKey').innerHTML = [['champ', 'Championship'], ['mvp', 'MVP'], ['allstar', 'All-Star']].filter(function (k) { return seen[k[0]]; })
+      .map(function (k) { return '<span class="k-' + k[0] + '">' + k[1] + '</span>'; }).join('') + '<span class="k-open">Open</span>';
+    $('#spotViews').innerHTML = Sp.fence(f.id).views.map(function (v) {
+      return '<button type="button" data-look="' + v.id + '" aria-pressed="' + (v.id === N.view) + '">' + esc(v.name) + '</button>';
+    }).join('');
+    drawSpots();
+    spotCard(f);
+    if (window.Season.bannerRows() !== null) spotTray(f, rows);
+    $('#fieldPrint').disabled = !used.length;
+    $('#spotPrint').innerHTML = Sp.plan(f.id, function (id) { return holder(f.id, id); }, esc) + '<ol class="flist">' +
+      all.map(function (p) { return { p: p, r: holder(f.id, p.id) }; }).filter(function (o) { return o.r; }).map(function (o) {
+        return '<li class="frow"><span class="fnum">' + esc(o.p.id) + '</span><span class="fname">' + esc(o.r.company) + '</span></li>';
+      }).join('') + '</ol>';
+  }
+
+  function sceneSize() {
+    var w = Math.round($('#spotScene').parentNode.clientWidth) || 360;
+    return { W: w, H: Math.round(w < 560 ? w * 0.74 : Math.min(520, w * 0.52)) };
+  }
+  function drawSpots() {
+    var svg = $('#spotScene'), z = sceneSize(), Sp = window.Spots;
+    if (!numbered(S.field) || $('#spotView').classList.contains('hidden')) return;
+    if (!N.cam) N.cam = Sp.camFor(S.field, N.view, N.sel, z.W, z.H);
+    var out = Sp.draw(S.field, { W: z.W, H: z.H, cam: N.cam, sel: N.sel, near: Sp.nearFor(S.field, N.view, N.sel), esc: A().esc, who: function (id) {
+      var r = holder(S.field, id), b = r && bannerFor(r);
+      return r && { name: r.company, level: level(r), hung: !!(b && b.hung) };
+    } });
+    svg.setAttribute('viewBox', '0 0 ' + z.W + ' ' + z.H);
+    svg.innerHTML = out.svg;
+    N.hits = out.hits;
+  }
+  // Glide to where the view wants to stand (or jump, when motion is turned down).
+  function glide() {
+    var z = sceneSize(), from = N.cam, to = window.Spots.camFor(S.field, N.view, N.sel, z.W, z.H), t0 = null, run = ++N.going;
+    if (!from || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { N.cam = to; drawSpots(); return; }
+    requestAnimationFrame(function step(t) {
+      if (run !== N.going) return;
+      if (t0 === null) t0 = t;
+      var k = Math.min(1, (t - t0) / 450), e = 1 - Math.pow(1 - k, 3);
+      N.cam = k < 1 ? window.Spots.mix(from, to, e) : to;
+      drawSpots();
+      if (k < 1) requestAnimationFrame(step);
+    });
+  }
+  function look(view) { N.view = view; if (view !== 'spot') N.sel = null; N.say = ''; renderSpots(byId(S.field)); glide(); }
+  function goSpot(id) { N.sel = id; N.view = 'spot'; N.say = ''; renderSpots(byId(S.field)); glide(); }
+  function stepSpot(d) {
+    var l = window.Spots.list(S.field), i = l.findIndex(function (p) { return p.id === N.sel; });
+    if (i < 0) i = l.findIndex(function (p) { return p.id === '1'; }) - d;
+    goSpot(l[(i + d + l.length) % l.length].id);
+  }
+
+  function spotCard(f) {
+    var esc = A().esc, box = $('#spotCard'), Sp = window.Spots, p = N.sel && Sp.find(f.id, N.sel);
+    var carry = N.carry && (seasonRows() || []).find(function (r) { return r.key === N.carry; });
+    if (!carry) N.carry = null;
+    $('#spotPlacing').classList.toggle('hidden', !carry || !!p);
+    $('#spotPlacing').innerHTML = carry ? 'Tap a spot for <b>' + esc(carry.company) + '</b>' : '';
+    var note = N.say ? '<p class="hint" role="status">' + esc(N.say) + (N.undo ? ' <button type="button" class="link" id="spotUndo">Undo</button>' : '') + '</p>' : '';
+    if (!p) { box.innerHTML = note || (carry ? '' : '<p class="hint">Tap the fence to walk up to a spot.</p>'); wireUndo(); return; }
+    var r = holder(f.id, p.id), b = r && bannerFor(r), warn = [p.check ? 'Behind the green windscreen, so check at the field that this panel is here' : '', p.note].filter(Boolean);
+    var h = '<div class="b3-card"><div class="b3-big' + (r ? ' lv-' + level(r) : '') + '">' + esc(p.id) + '</div><div class="info">';
+    if (r) h += '<div class="name">' + esc(r.company) + '</div><div class="facts">' + pill(r) + ' ' + esc([Sp.where(p), bannerState(r, b), rowPaid(r) ? '' : 'Not paid yet'].filter(Boolean).join(' · ')) + '</div>';
+    else h += '<div class="name">Open spot</div><div class="facts">' + esc(Sp.where(p)) + '</div>';
+    if (warn.length) h += '<div class="b3-warn">' + esc(warn.join('. ')) + '.</div>';
+    h += '</div>' + (b ? '<div class="thumb-placeholder" data-thumb="' + esc(b.driveFileId) + '"></div>' : '') + '</div><div class="fcard-acts">';
+    if (!r && carry) h += '<button type="button" class="btn primary" id="spotPut">Put ' + esc(carry.company) + ' on ' + esc(p.id) + '</button><button type="button" class="btn small" id="spotDrop">Cancel</button>';
+    else if (r && carry && carry !== r) h += '<span class="hint">Taken. Pick an open spot for ' + esc(carry.company) + '.</span><button type="button" class="btn small" id="spotDrop">Cancel</button>';
+    else if (r) h += '<button type="button" class="btn small" id="spotMove">Move</button><button type="button" class="btn small" id="spotOff">Take off</button>' +
+      (b ? '<button type="button" class="btn small" id="spotHung">' + (b.hung ? 'Mark not hung' : 'Mark hung') + '</button>' : '');
+    else h += '<span class="hint">Tap a sponsor below to put it here.</span>';
+    box.innerHTML = h + '</div>' + note;
+    A().loadThumbs();
+    function on(id, fn) { var el = $(id); if (el) { el.disabled = N.busy; el.addEventListener('click', fn); } }
+    on('#spotPut', function () { saveSpot(carry, p.id); });
+    on('#spotDrop', function () { N.carry = null; renderSpots(f); });
+    on('#spotMove', function () { N.carry = r.key; look('whole'); });
+    on('#spotOff', function () { saveSpot(r, null); });
+    on('#spotHung', function () { hungFromSpot(r, b); });
+    wireUndo();
+  }
+  function wireUndo() {
+    var el = $('#spotUndo');
+    if (el) el.addEventListener('click', function () { var u = N.undo; if (u && !N.busy) saveSpot(u.row, u.id, true); });
+  }
+
+  function spotTray(f, rows) {
+    var esc = A().esc, open = rows.filter(function (r) { return !spotOf(r); });
+    open.sort(function (a, b) {
+      var o = { champ: 0, mvp: 1, allstar: 2, other: 3 };
+      return (rowPaid(b) - rowPaid(a)) || (o[level(a)] - o[level(b)]) || String(a.company).localeCompare(String(b.company));
+    });
+    var dots = onField(f.id);
+    $('#spotTray').innerHTML =
+      (N.ready ? '' : '<p class="b3-warn">Numbered spots aren’t switched on yet, so nothing can be saved here.</p>') +
+      (open.length ? '<h3 class="ss-h">Needs a spot (' + open.length + ')</h3><div class="b3-tray">' + open.map(function (r) {
+        return '<button type="button" class="b3-chip lv-' + level(r) + (r.key === N.carry ? ' on' : '') + '" data-carry="' + esc(r.key) + '" aria-pressed="' + (r.key === N.carry) + '"><b>' + esc(r.company) + '</b><span>' +
+          esc((r.tier || 'Level not set') + (rowPaid(r) ? '' : ' · Not paid yet')) + '</span></button>';
+      }).join('') + '</div>' : rows.length ? '<p class="hint">Every banner sponsor this season has a spot.</p>' : '') +
+      (dots.length ? '<h3 class="ss-h">From the old drawing (' + dots.length + ')</h3><p class="hint">These were placed with a dot, before the spots had numbers. Each keeps its dot until its sponsor gets a number.</p><ul class="flist">' +
+        dots.map(function (o) { return '<li class="frow static"><span class="fname">' + esc(o.b.sponsorName || '(unnamed)') + '</span><span class="fstate">' + (o.b.hung ? 'Hung' : 'Not hung yet') + '</span></li>'; }).join('') + '</ul>' : '');
+  }
+
+  // Saves one sponsor's spot (null takes it off). The backend has the last word on a taken spot.
+  function saveSpot(row, id, undoing) {
+    if (N.busy || !N.ready) return;
+    var was = spotOf(row), value = id ? window.Spots.format(S.field, id) : '';
+    N.busy = true; N.say = 'Saving…'; N.undo = null;
+    spotCard(byId(S.field));
+    A().apiPost({ action: 'seasonSpot', key: row.key, spot: value }).then(function (res) {
+      if (!res.ok) throw A().backendError(res.error || 'Save failed.');
+      row.spot = value;
+      N.busy = false; N.carry = null;
+      N.say = id ? row.company + ' is on spot ' + id + '.' : row.company + ' is off the fence.';
+      N.undo = undoing || (was && was.field !== S.field) ? null : { row: row, id: was ? was.id : null };
+      if (undoing && id) { N.sel = id; N.view = 'spot'; }
+      renderSpots(byId(S.field)); render(); glide();
+    }).catch(function (err) {
+      A().noteProblem('Spot save failed', err);
+      N.busy = false;
+      N.say = A().sendErrorText(err, "Couldn't save. Check your signal, then try again.");
+      renderSpots(byId(S.field));
+    });
+  }
+  function hungFromSpot(r, b) {
+    var to = !b.hung;
+    if (N.busy) return;
+    N.busy = true; N.say = 'Saving…'; N.undo = null; spotCard(byId(S.field));
+    A().apiPost({ action: 'update', id: b.id, hung: to }).then(function (res) {
+      if (!res.ok) throw A().backendError(res.error || 'Save failed.');
+      b.hung = to; N.busy = false; N.say = r.company + (to ? ' is marked hung.' : ' is marked not hung.');
+      render(); A().refreshList();
+    }).catch(function (err) {
+      A().noteProblem('Spot hung toggle failed', err);
+      N.busy = false; N.say = A().sendErrorText(err, "Couldn't save. Check your signal, then tap again."); render();
+    });
+  }
+
+  function wireSpots() {
+    $('#spotScene').addEventListener('click', function (e) {
+      var r = $('#spotScene').getBoundingClientRect(), z = sceneSize(), x = (e.clientX - r.left) * z.W / r.width, y = (e.clientY - r.top) * z.H / r.height, best = null;
+      N.hits.forEach(function (h) {
+        var dx = Math.max(0, Math.abs(h.x - x) - h.w / 2), d = Math.sqrt(dx * dx + Math.pow((h.y - y) * 0.8, 2));
+        if (d < 46 && (!best || d < best.d)) best = { d: d, id: h.id };
+      });
+      if (best) goSpot(best.id);
+    });
+    $('#spotViews').addEventListener('click', function (e) { var b = e.target.closest('[data-look]'); if (b) look(b.dataset.look); });
+    $('#spotPrev').addEventListener('click', function () { stepSpot(-1); });
+    $('#spotNext').addEventListener('click', function () { stepSpot(1); });
+    $('#spotTray').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-carry]');
+      if (!b || N.busy) return;
+      N.carry = N.carry === b.dataset.carry ? null : b.dataset.carry; N.say = '';
+      renderSpots(byId(S.field));
+      // The fence is above the list: bring it back in sight for the next tap.
+      if (N.carry) $('.b3-stage').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    window.addEventListener('resize', function () {
+      if (!numbered(S.field)) return;
+      N.cam = null; drawSpots();
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () { wire(); wirePicker(); wireSpots(); });
 
   window.Fields = {
     list: FIELDS, byId: byId, label: label, parse: parse, format: format, diagram: diagram, pickerPreset: pickerPreset,
     show: show, render: render,
-    pickerOpen: pickerOpen, pickerValue: pickerValue
+    pickerOpen: pickerOpen, pickerValue: pickerValue, openField: openField
   };
 })();

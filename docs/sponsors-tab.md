@@ -381,3 +381,20 @@ Each packet sent from a receipt link emails the script owner (never the sponsor)
 The kind and a one-line note go on the sponsor's private pages record (`packetAt`, `packetKind`, `packetNote`). For a banner level the sponsor's row on the 2027 banners tab is filled in too: Info received, their answers and files, and the banner: from stock (the banner in stock with their name is assigned when there's exactly one and it's free) or Order new, with **What the banner needs** (In stock, File in hand ready to order, Design needed, or Check with sponsor). A status set by hand (Reprint needed, Ordered, Ready to hang) is left alone. An upgrade waiting on payment shows as waiting on payment.
 
 The 2027 banners tab counts ready to order and need a design, and shows what this year's new banners cost: the paid banners still to buy, times the per-banner price in the private Script Properties `BANNER_ORDER_EACH` (all in), with `BANNER_ORDER_VENDOR` and `BANNER_ORDER_NOTE`. Pricing only: nothing is ordered from the app.
+
+## Numbered banner spots (Fields, 3D view)
+
+A field whose fence panels have been counted (`FENCES` in `spots.js`) shows a 3D
+view: every panel is one numbered spot, one sponsor per spot. The spot is kept on
+the sponsor's row of the season's banner list (private data Sheet, column `spot`,
+added by itself on the first read) as `<field>:<spot>`, like `mcnally:12`. It is
+on the sponsor's row, not the stock banner's, because most sponsors have no
+banner in stock yet. `seasonSpot` in Season.gs saves it and refuses a taken spot.
+
+Fields with no entry in `FENCES` keep the old drawing with dots. To add one, count
+the panels from photos, then fill in the stretches in feet from home plate.
+Spots listed under `check` were not seen post by post.
+
+Going live needs both halves: the Apps Script first (Code.gs + Season.gs), then
+the page. With only the page, it says spots aren't switched on and saves nothing.
+Tests: `node tests/spots.test.js`.

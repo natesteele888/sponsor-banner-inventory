@@ -81,7 +81,7 @@ var SEASON_COLUMNS = ['key', 'company', 'tier', 'amount', 'source', 'paid', 'pai
   'contactName', 'contactEmail', 'contactPhone',
   'requestStatus', 'requestAt', 'token', 'submittedAt',
   'website', 'jerseyName', 'writeup', 'bannerChoice', 'bannerText', 'fileLink', 'fileFolderId',
-  'bannerStatus', 'assignedBannerId', 'notes', 'addedAt', 'updatedAt', 'design', 'packetNote', 'extraOf'];
+  'bannerStatus', 'assignedBannerId', 'notes', 'addedAt', 'updatedAt', 'design', 'packetNote', 'extraOf', 'spot'];
 
 var BANNER_STATUSES = ['Not decided', 'Use banner from stock', 'Reprint needed', 'Order new', 'Ordered', 'Ready to hang'];
 
@@ -721,6 +721,29 @@ function seasonUpdate(data) {
   }
   writeFields_(season.sheet, season.header, rec._row, fields);
   return ok({ message: 'Saved.' });
+}
+
+// Where a sponsor's banner hangs: "<field>:<spot>", like "mcnally:12" (spots.js
+// has the fences), or nothing to take it off. One sponsor per spot, checked
+// under a lock so two people can't both get the same one.
+function seasonSpot(data) {
+  if (!underRateLimit()) return fail('Too many changes in the last hour — try again shortly.');
+  var spot = clean(data.spot, 60);
+  if (spot && !/^[a-z0-9-]{1,40}:[A-Z0-9]{1,3}(-\d{1,2})?$/.test(spot)) return fail('That is not a spot on the fence.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return fail('Someone else is saving right now. Try again in a moment.');
+  try {
+    var season = readSeason_();
+    var rec = findSeasonRow_(season, data.key);
+    if (!rec) return fail('That sponsor is no longer on the list.');
+    var there = spot && season.rows.filter(function (r) { return r !== rec && String(r.spot) === spot; })[0];
+    if (there) return fail(there.company + ' already has that spot.');
+    writeFields_(season.sheet, season.header, rec._row, { spot: spot });
+    SpreadsheetApp.flush();
+    return ok({ message: 'Saved.' });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // For a sponsor who emailed or mailed a check and isn't on the sheet yet.

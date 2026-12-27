@@ -565,6 +565,8 @@
     filter: function (f) { S.filter = f; var sel = $('#seasonFilter'); if (sel) sel.value = f; if (S.loaded) render(); },
     // For the Fields tab: this season's sponsors whose level comes with a banner.
     rows: function () { return S.loaded ? S.rows.filter(function (r) { return !isExtra(r) && !isMatchNeeded(r); }) : null; },
+    // Every banner this season, a sponsor's second one included: each can hold its own spot.
+    bannerRows: function () { return S.loaded ? S.rows.filter(function (r) { return !isMatchNeeded(r); }) : null; },
     load: function () { return S.loaded ? Promise.resolve() : (load() || Promise.resolve()); },
     reset: function () { S.rows = []; S.loaded = false; $('#seasonList').innerHTML = ''; $('#seasonSummary').innerHTML = ''; }
   };
